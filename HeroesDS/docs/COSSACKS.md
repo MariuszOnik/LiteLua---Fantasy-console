@@ -81,6 +81,24 @@ zamek: dobre na miasto albo twierdzę), artyleria, rynek, mury, wieża, port. Na
 - Nie czyta się 14 drobiazgów (studnie, skrzynie, namioty: rodzaje kawałków 38 i 39).
 - Czerwono-różowe paski na murach to barwa gracza (rodzaj 1): da się nią pokazać, czyje jest miasto.
 
+## Europa około 1700 zamiast wymyślonego lądu (pomysł Mańka, 15.12; do decyzji)
+Sprawdzone: `tools/europe_borders.py 1700 out.png <dane>` rysuje państwa na prawdziwym wybrzeżu z rzekami.
+- **Granice państw**: Cliopatria (Seshat), CC BY 4.0: wolno używać i zmieniać, trzeba podać autorów, licencję i zmiany.
+  Każdy rok osobno, więc można wybrać np. 1650 albo 1700. Granice są uproszczone.
+- **Wybrzeże i rzeki**: Natural Earth, domena publiczna.
+- **Prowincji nie ma w żadnych znalezionych wolnych danych.** Euratlas 1700 (Stanford) ma, ale jest zastrzeżony;
+  `aourednik/historical-basemaps` jest na GPL-3.0: nie używać.
+- Plan: własna lista 80–120 prowincji (nazwa, stolica, położenie), podział państwa wokół stolic z przyciąganiem do rzek
+  (generator `make_m3.py` już dzieli prowincje na powiaty w ten sposób). Stare mapy z domeny publicznej służą do sprawdzania
+  nazw i podziału, nie do automatycznego śledzenia konturów (zniekształcone, pełne napisów i kreskowania). Nazwy po polsku.
+- Nacje z Kozaków a rok 1700: wprost są Austria (Habsburgowie), Bawaria, Dania, Anglia, Francja, Prusy (Brandenburgia),
+  Holandia, Piemont (Sabaudia), Polska, Portugalia, Rosja, Hiszpania, Szwecja, Szwajcaria, Turcja, Wenecja i Ukraina (Zaporoże).
+  **Dorysować trzeba** Saksonię (w danych razem z drobnymi państwami Rzeszy), Algier (pod Turcją) i Węgry (pod Habsburgami).
+  Bez nacji w grze: drobne państwa Rzeszy, Toskania, Państwo Kościelne, Genua, Lotaryngia, Mołdawia, Wołoszczyzna, Krym:
+  państwa neutralne, z budynkami od sąsiada.
+- Nasz świat ma dziś 6 wymyślonych państw i 42 prowincje (`scenarios/six-realms.lua`); do sprawdzenia, czy `world/world.lua`
+  i komputer udźwigną 20 państw i ok. 100 prowincji.
+
 ## Formaty
 Pełny opis GSC i GP w nagłówku `tools/make_web_cossacks.py`. Na co uważać:
 - **GSC**: nazwy i offsety jawne (offset zanegowany), dane części plików zaszyfrowane prostym XOR-em z kluczem z nagłówka.
