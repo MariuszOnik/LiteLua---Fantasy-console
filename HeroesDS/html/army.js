@@ -8,7 +8,7 @@ const UNIT_DIRS = ["e", "se", "sw", "w", "nw", "ne"];
 async function loadUnit(view, name) {
   const base = `data/units/${name}/`, res = await fetch(base + "actor.json");
   if (!res.ok) throw new Error(`Brak jednostki ${name} — uruchom tools/make_web_units.py`);
-  const u = { name, base, states: (await res.json()).states, tex: {} };
+  const actor = await res.json(), u = { name, base, states: actor.states, tex: {}, scale: actor.scale || 1, round: !!actor.round };
   await Promise.all(Object.keys(u.states).map(async (s) => { u.tex[s] = await view.loadTexture(base + s + ".png", 2); }));
   // what a creature lacks is played with the nearest it has
   for (const [s, like] of [["walk", "wait"], ["melee", "wait"], ["melee_up", "melee"], ["melee_down", "melee"], ["ranged", "melee"], ["cast_spell", "ranged"], ["prewalk", "walk"], ["postwalk", "walk"],
@@ -16,8 +16,8 @@ async function loadUnit(view, name) {
   for (const st of Object.values(u.states)) for (const d of UNIT_DIRS) st.dirs[d] = st.dirs[d] || Object.values(st.dirs)[0];
   // off the pictures: how wide and tall it stands, how far its blow goes (picture pixels)
   const rect = (s, i) => u.states[s].rects[u.states[s].dirs.e.frames[i]] || [0, 0, 80, 90, -40, -90], still = rect("wait", 0), blow = rect("melee", u.states.melee.hit);
-  u.wide = still[2]; u.tall = -still[5];
-  u.reach = Math.max(60, blow[4] + blow[2]);
+  u.wide = still[2] * u.scale; u.tall = -still[5] * u.scale;
+  u.reach = Math.max(60, (blow[4] + blow[2]) * u.scale);
   return u;
 }
 
@@ -26,10 +26,19 @@ function groundSides(view) {
   return view.sides(view.turn + (view.cam.ortho ? H4_YAW : view.cam.yaw));
 }
 
+// Pictures of sixteen directions (make_web_cossacks.py): 0 looks at the viewer, 4 to the left, 8
+// away, the others are these mirrored. [picture, mirrored?]; keeps to one until well past it
+function roundWay(a, [right, near]) {
+  const t = (Math.atan2(a.hx * near[0] + a.hz * near[1], a.hx * right[0] + a.hz * right[1]) / Math.PI * 8 - 4 + 16) % 16;
+  const off = a.way16 === undefined ? 9 : Math.abs((t - a.way16 + 24) % 16 - 8);
+  if (off > 0.65) a.way16 = Math.round(t) % 16;
+  return a.way16 <= 8 ? [a.way16, false] : [16 - a.way16, true];
+}
+
 // one soldier of a regiment as a sprite (TerrainView.drawSprites)
 function soldierSprite(map, r, a, sides) {
-  const unit = a.unit || r.unit, k = r.look.size, st = unit.states[a.anim], tex = unit.tex[a.anim];
-  const d = st.dirs[UNIT_DIRS[Regiment.direction(a, ...sides)]];
+  const unit = a.unit || r.unit, k = r.look.size * (unit.scale || 1), st = unit.states[a.anim], tex = unit.tex[a.anim];
+  const [way, mirrored] = unit.round ? roundWay(a, sides) : [UNIT_DIRS[Regiment.direction(a, ...sides)], false], d = st.dirs[way];
   const loop = a.anim === "wait" || a.anim === "walk", n = d.frames.length - (loop && d.seam ? 1 : 0);
   // in step: one clock for all; otherwise everybody a bit off it
   const f = loop ? Math.floor((a.clock ?? r.clock) / r.period(a.anim, unit) + a.phase * n * r.look.loose) % n
@@ -37,6 +46,7 @@ function soldierSprite(map, r, a, sides) {
   const part = (i) => {
     if (i === undefined || i < 0) return null;
     const [x, y, w, h, ox, oy] = st.rects[i];
+    if (mirrored) return { box: [-(ox + w) * k, oy * k, w * k, h * k], uv: [(x + w) / tex.w, y / tex.h, x / tex.w, (y + h) / tex.h] };
     return { box: [ox * k, oy * k, w * k, h * k], uv: [x / tex.w, y / tex.h, (x + w) / tex.w, (y + h) / tex.h] };
   };
   const body = part(d.frames[f]), shade = part(d.shadows[f]);

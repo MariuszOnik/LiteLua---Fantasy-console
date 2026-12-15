@@ -4,6 +4,13 @@ Krótko, co zrobiliśmy danego dnia i co z tego wyszło. Szczegóły: `git log`,
 w `PLAN.md` („Gdzie skończyliśmy”), decyzje w `DECISIONS.md`, formaty w `FORMATS.md`.
 Nowy wpis na górze.
 
+## 2026-12-15 — Pułki z Kozaków na heksach (próba)
+
+- Odczytane pliki *Cossacks: Back to War* (archiwum, sprajty, opisy animacji): 6 jednostek w 4 mundurach
+  i dźwięki. Opis formatów sprawdzony z fanowskim repozytorium bez licencji: wzięte same fakty, żadnego kodu.
+- `html/kozacy.html`: pułki w liniach po trzy szeregi chodzą po heksach, obracają się i strzelają salwą; bez zasad.
+- Nie ma tętentu koni: nagrania kopyt w grze trwają ułamek sekundy.
+
 ## 2026-12-15 — Piaskownica z jednostkami z gry
 
 - Dane 74 jednostek i 79 umiejętności (polskie nazwy i opisy), 71 ikon, fanfary i muzyka bitwy wyciągnięte

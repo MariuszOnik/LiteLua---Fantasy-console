@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>HeroesDS — pułki z Kozaków</title>
+<link rel="stylesheet" href="army.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="marks"></canvas>
+<div id="panel">
+  <h2>Pułki z Kozaków</h2>
+  <label>mapa: <select id="map"></select></label>
+  <div id="who"></div>
+  <label>mundur: <select id="colour"><option value="niebiescy">niebieski</option><option value="czerwoni">czerwony</option><option value="fioletowi">fioletowy</option><option value="zieloni">zielony</option></select></label>
+  <label>ludzi w pułku: <b id="countV"></b> <input type="range" id="count" min="6" max="80" value="36"></label>
+  <label>szeregów: <b id="ranksV"></b> <input type="range" id="ranks" min="1" max="6" value="3"></label>
+  <label>wielkość: <b id="sizeV"></b>% <input type="range" id="size" min="25" max="100" step="5" value="45"></label>
+  <label>tempo: <b id="paceV"></b>% <input type="range" id="pace" min="50" max="250" step="10" value="100"></label>
+  <label><input type="checkbox" id="loose"> każdy idzie po swojemu</label>
+  <div class="two"><button id="shot">Salwa (S)</button><button id="blow">Cios (A)</button></div>
+  <div class="two"><button id="left">⟲ w lewo (Q)</button><button id="right">w prawo (E) ⟳</button></div>
+  <label><input type="checkbox" id="sound" checked> dźwięki</label>
+  <button id="view"></button>
+  <div id="state">Wczytywanie…</div>
+  <div id="help">klik w pułk: wybór · klik w heks: marsz<br>spacja: pauza · lewy przeciągnij: mapa · kółko: zoom</div>
+</div>
+<div id="paused">PAUZA</div>
+<div id="error"></div>
+<script>
+// always the files as they are now: the plain server lets the browser keep old ones beside new
+for (const f of ["gl3d.js", "h4map.js", "terrain.js", "regiment.js", "heroes.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js", "army.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`);
+</script>
+<script>
+// A trial: regiments of Cossacks: Back to War (tools/make_web_cossacks.py) on our hexes. They
+// march, turn, fire and strike; there is no fight and no rules.
+"use strict";
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+// times: of the pace of men on foot; bulk: room for one
+const KINDS = { muszkieter: { name: "Muszkieterzy", lead: ["oficer", "dobosz"], shot: ["Mushket1", "Mushket2", "Mushket3", "Mushket4", "Mushket5"], blow: ["Pika1", "Pika2"] },
+  grenadier: { name: "Grenadierzy", lead: ["oficer", "dobosz"], shot: ["Mushket1", "Mushket2", "Mushket3", "Mushket4", "Mushket5"], blow: ["Pika1", "Pika2"] },
+  pikinier: { name: "Pikinierzy", lead: ["oficer", "dobosz"], blow: ["Pika1", "Pika2", "Pika3"] }, huzar: { name: "Huzarzy", part: 0.5, times: 1.7, bulk: 1.7, blow: ["Sabla1", "Sabla2", "Sabla3"] } };
+const ARMY = [["muszkieter", "niebiescy", 1, 1, 0], ["muszkieter", "niebiescy", 1, 3, 0], ["pikinier", "niebiescy", 1, 5, 0], ["huzar", "niebiescy", 0, 2, 0], ["grenadier", "czerwoni", 5, 2, 3], ["muszkieter", "czerwoni", 5, 4, 3]];
+const COLS = 7, ROWS = 7;
+let view, map, nav, board, units = {}, regiments = [], chosen = null, hover = -1, paused = false, smoke = [], volleys = [], audio = null, buffers = {}, drum = null, clock = 0;
+
+// The officer and the drummer stand in the first rank, in its middle, whoever else goes where.
+class Company extends Regiment {
+  assign(places, dx, dz, files) {
+    super.assign(places, dx, dz, files);
+    const x = places.reduce((n, p) => n + p[0], 0) / places.length, z = places.reduce((n, p) => n + p[1], 0) / places.length;
+    const key = new Map(places.map((p) => [p, [Math.round(((p[0] - x) * dx + (p[1] - z) * dz) * 20), Math.abs((p[1] - z) * dx - (p[0] - x) * dz)]]));
+    const front = places.slice().sort((a, b) => key.get(b)[0] - key.get(a)[0] || key.get(a)[1] - key.get(b)[1]);
+    this.soldiers.filter((a) => a.unit).forEach((a, i) => {
+      const other = this.soldiers.find((b) => b.slot === front[i]);
+      [a.slot, other.slot] = [front[i], a.slot];
+    });
+  }
+}
+
+const count = (kind) => Math.max(2, Math.round($("count").value * (KINDS[kind].part || 1)));
+const files = (kind) => Math.max(1, Math.ceil(count(kind) / $("ranks").value));
+const look = (kind) => ({ count: count(kind), files: files(kind), size: $("size").value / 100, pace: $("pace").value / 100 * (KINDS[kind].times || 0.7), loose: $("loose").checked ? 1 : 0, bulk: KINDS[kind].bulk || 1 });
+
+async function dress(kind, colour) {
+  const names = [kind, ...(KINDS[kind].lead || [])].map((n) => `koz_${n}_${colour}`);
+  await Promise.all(names.filter((n) => !units[n]).map(async (n) => { units[n] = await loadUnit(view, n); }));
+}
+// the units of r's men by its kind and uniform
+function uniform(r) {
+  r.unit = units[`koz_${r.kind}_${r.colour}`];
+  const lead = KINDS[r.kind].lead || [];
+  r.soldiers.forEach((a, i) => { a.unit = i < lead.length && r.soldiers.length > lead.length + 2 ? units[`koz_${lead[i]}_${r.colour}`] : undefined; });
+}
+
+// the hexes as big as the widest regiment needs, everybody on his place
+function start() {
+  const wide = Math.max(...Object.keys(KINDS).map((k) => { const l = look(k); return l.size * l.bulk * (Math.max(l.files, Math.ceil(l.count / l.files) * 1.15) * 1.3 + 0.8) * 0.92; }));
+  const old = regiments.map((r) => [r.kind, r.colour]), at0 = chosen ? regiments.indexOf(chosen) : 0;
+  view.setHexWidth(wide);
+  const [x, z] = field();
+  for (let cols = COLS, rows = ROWS; ; cols--, rows--) try { board = HexBoard.choose(nav, view.hexes, cols, rows, x, z); break; } catch (e) { if (rows < 4) throw e; }
+  regiments = [];
+  ARMY.forEach(([kind, colour, c, w, dir], i) => {
+    if (old[i]) [kind, colour] = old[i];
+    const want = board.index(Math.min(c, board.cols - 1), Math.min(w, board.rows - 1));
+    const hex = [...board.kinds.keys()].filter((h) => board.open(h) && !at(h)).sort((a, b) => board.far(a, want) - board.far(b, want))[0];
+    if (hex === undefined) return;
+    const r = new Company(nav, ...board.centre(hex), look(kind), HEX_WAYS[dir], units[`koz_${kind}_${colour}`]);
+    Object.assign(r, { kind, colour, hex, dir });
+    uniform(r); r.form();
+    for (const a of r.soldiers) { a.x = a.tx; a.z = a.tz; a.vx = a.vz = 0; }
+    regiments.push(r);
+  });
+  chosen = regiments[at0] || regiments[0];
+  const all = [...board.kinds.keys()].filter((i) => board.kinds[i]).map((i) => board.centre(i));
+  view.cam.x = all.reduce((n, p) => n + p[0], 0) / all.length; view.cam.z = all.reduce((n, p) => n + p[1], 0) / all.length;
+  // the whole board beside the panel, unless the men would get too small
+  const px = board.cols * board.grid.width * PX, free = innerWidth - 380;
+  view.cam.scale = Math.max(0.6, Math.min(1, free / px));
+  view.cam.x += view.sides()[0][0] * 150 / PX / view.cam.scale; view.cam.z += view.sides()[0][1] * 150 / PX / view.cam.scale;
+  view.clamp(); labels();
+}
+// the painted part of the map, else its middle
+function field() {
+  let x = 0, z = 0;
+  for (const [i] of map.overlays) { x += map.order[i][1] / map.overlays.length; z += map.order[i][0] / map.overlays.length; }
+  return map.overlays.length ? [x + 1, z + 4] : [map.size / 2, map.size / 2];
+}
+const at = (hex) => regiments.find((r) => r.hex === hex);
+
+// the shortest way over free hexes, or null
+function way(r, to) {
+  const from = new Map([[r.hex, -1]]), queue = [r.hex];
+  for (const i of queue) { if (i === to) break; for (const j of board.around(i)) if (!from.has(j) && board.open(j) && !at(j)) { from.set(j, i); queue.push(j); } }
+  if (!from.has(to)) return null;
+  const path = [];
+  for (let i = to; i >= 0; i = from.get(i)) path.unshift(i);
+  return path;
+}
+function go(r, hex) {
+  if (hex === r.hex) return;
+  const path = board.open(hex) && !at(hex) && way(r, hex);
+  if (!path) { $("state").textContent = "Tam nie ma drogi."; return; }
+  const points = path.map((i) => board.centre(i)), men = r.soldiers;
+  points[0] = [men.reduce((n, a) => n + a.x, 0) / men.length, men.reduce((n, a) => n + a.z, 0) / men.length];
+  r.dir = board.dir(path[path.length - 2], hex); r.hex = hex;
+  r.follow(points);
+}
+function turn(r, by) {
+  if (r.state === "march") return;
+  r.dir = (r.dir + by + 6) % 6; [r.dx, r.dz] = HEX_WAYS[r.dir]; [r.x, r.z] = board.centre(r.hex);
+  r.form();
+}
+// the whole regiment at once, as at a word, only not quite
+function volley(r, what) {
+  if (r.state === "march" || volleys.some((v) => v.r === r)) return;
+  r.soldiers.forEach((a) => {
+    const unit = a.unit || r.unit, state = unit.states[what], own = a.unit && what === "ranged" ? null : state;
+    if (!own || own === unit.states.wait) return;
+    const late = Math.random() * (what === "ranged" ? 0.22 : 0.5);
+    volleys.push({ r, a, what, t: -late, hit: r.hitTime(what, unit), stage: 0 });
+  });
+  if (what === "ranged") play("OffComanda1", 0.4);
+}
+function fire(v) {
+  const unit = v.a.unit || v.r.unit, [w, mirrored] = roundWay(v.a, groundSides(view)), m = unit.states.ranged.muzzle[w], k = v.r.look.size * unit.scale;
+  smoke.push({ x: v.a.x, z: v.a.z, ox: (mirrored ? -m[0] : m[0]) * k, oy: m[1] * k, side: mirrored ? 1 : w === 0 || w === 8 ? 0 : -1, size: v.r.look.size, age: 0, life: 2.2 + Math.random() * 1.6, seed: Math.random() * 7 });
+}
+
+// ---- sounds: after the first click
+async function sound() {
+  if (audio) { audio.resume(); return; }
+  audio = new AudioContext();
+  const names = new Set(["Baraban", "OffComanda1", ...Object.values(KINDS).flatMap((k) => [...(k.shot || []), ...(k.blow || [])])]);
+  await Promise.all([...names].map(async (n) => { buffers[n] = await audio.decodeAudioData(await (await fetch(`data/units/koz_sounds/${n}.wav`)).arrayBuffer()); }));
+  drum = audio.createGain(); drum.gain.value = 0; drum.connect(audio.destination);
+  const s = audio.createBufferSource(); s.buffer = buffers.Baraban; s.loop = true; s.connect(drum); s.start();
+}
+let sounding = 0;
+function play(name, loud) {
+  if (!audio || !buffers[name] || !$("sound").checked || sounding > 14) return;
+  const s = audio.createBufferSource(), g = audio.createGain();
+  s.buffer = buffers[name]; s.playbackRate.value = 0.93 + Math.random() * 0.14; g.gain.value = loud;
+  s.connect(g); g.connect(audio.destination); sounding++; s.onended = () => { sounding--; }; s.start();
+}
+const one = (list) => list[Math.floor(Math.random() * list.length)];
+
+// ---- the page
+function labels() {
+  for (const k of ["count", "ranks", "size", "pace"]) $(k + "V").textContent = $(k).value;
+  $("view").textContent = view.cam.ortho ? "Kamera: Heroes IV (B: perspektywa)" : "Kamera: perspektywa (B: Heroes IV)";
+  $("paused").style.display = paused ? "block" : "none";
+  if (!chosen) return;
+  $("colour").value = chosen.colour; $("shot").disabled = !KINDS[chosen.kind].shot;
+  $("who").replaceChildren(...Object.entries(KINDS).map(([k, v]) => {
+    const b = document.createElement("button");
+    b.textContent = v.name; b.className = k === chosen.kind ? "on" : ""; b.onclick = () => change(chosen, k, chosen.colour);
+    return b;
+  }));
+}
+async function change(r, kind, colour) {
+  await dress(kind, colour);
+  volleys = volleys.filter((v) => v.r !== r);
+  r.kind = kind; r.colour = colour; r.look = look(kind); r.unit = units[`koz_${kind}_${colour}`];
+  r.resize(); uniform(r);
+  for (const a of r.soldiers) if (!r.route) r.play(a, "wait");
+  if (r.state !== "march") r.form();
+  labels();
+}
+function regimentAt(sx, sy) {
+  const tall = 70 * $("size").value / 100 * view.cam.scale;
+  return regiments.find((r) => r.soldiers.some((a) => { const p = view.project(a.x, map.heightAt(a.x, a.z) * UP, a.z); return p && Math.abs(sx - p[0]) < tall * 0.4 && sy < p[1] + 5 && sy > p[1] - tall; }));
+}
+function controls() {
+  const swap = () => { view.cam.ortho = !view.cam.ortho; labels(); }, pause = () => { paused = !paused; labels(); };
+  view.control({
+    change() {}, hover(e) { const p = view.pick(e.offsetX, e.offsetY); hover = p ? board.at(...p) : -1; },
+    click(e) {
+      sound();
+      const q = regimentAt(e.offsetX, e.offsetY), p = view.pick(e.offsetX, e.offsetY), hex = p ? board.at(...p) : -1, there = q || (hex >= 0 && at(hex));
+      if (there) { chosen = there; labels(); } else if (hex >= 0) go(chosen, hex);
+    },
+  });
+  for (const k of ["count", "ranks", "size"]) $(k).oninput = () => { volleys = []; start(); };
+  $("pace").oninput = $("loose").onchange = () => { for (const r of regiments) Object.assign(r.look, { pace: look(r.kind).pace, loose: look(r.kind).loose }); labels(); };
+  $("colour").onchange = () => change(chosen, chosen.kind, $("colour").value);
+  const act = (f) => () => { sound(); f(); };
+  $("shot").onclick = act(() => KINDS[chosen.kind].shot && volley(chosen, "ranged")); $("blow").onclick = act(() => volley(chosen, "melee"));
+  $("left").onclick = () => turn(chosen, -1); $("right").onclick = () => turn(chosen, 1); $("view").onclick = swap;
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (k === " ") { e.preventDefault(); document.activeElement.blur(); pause(); } else if (k === "s") $("shot").onclick(); else if (k === "a") $("blow").onclick(); else if (k === "q") turn(chosen, -1); else if (k === "e") turn(chosen, 1);
+    else if (k === "b") swap(); else if (k === "1") view.cam.scale = 1;
+  });
+  window.addEventListener("resize", () => view.resize());
+}
+
+function update(dt) {
+  clock += dt;
+  const all = regiments.flatMap((r) => r.soldiers);
+  for (const r of regiments) {
+    const was = r.state;
+    r.update(dt, all);
+    if (was === "march" && r.state === "form") { [r.dx, r.dz] = HEX_WAYS[r.dir]; [r.x, r.z] = board.centre(r.hex); r.form(); }
+  }
+  for (const v of volleys) {
+    v.t += dt;
+    if (v.stage === 0 && v.t >= 0) { v.stage = 1; v.r.play(v.a, v.what); }
+    if (v.stage === 1 && v.t >= v.hit) { v.stage = 2; if (v.what === "ranged") { fire(v); play(one(KINDS[v.r.kind].shot), 0.16); } else play(one(KINDS[v.r.kind].blow), 0.12); }
+  }
+  volleys = volleys.filter((v) => v.stage < 2 || v.a.anim === v.what);
+  for (const s of smoke) s.age += dt;
+  smoke = smoke.filter((s) => s.age < s.life);
+  const drums = regiments.some((r) => r.state === "march" && r.soldiers.some((a) => a.unit && a.unit.name.includes("dobosz")));
+  if (drum) drum.gain.setTargetAtTime(drums && $("sound").checked && !paused ? 0.35 : 0, audio.currentTime, 0.12);
+}
+function drawSmoke(g) {
+  for (const s of smoke) {
+    const p = view.project(s.x, map.heightAt(s.x, s.z) * UP, s.z), z = view.cam.scale, t = s.age / s.life;
+    if (!p) continue;
+    const out = Math.min(1, s.age * 5), x = p[0] + (s.ox + s.side * (26 * out + s.age * 5) * s.size + Math.sin(s.seed) * 6 * s.age * s.size) * z, y = p[1] + (s.oy - (4 + s.age * 13) * s.size) * z, size = (12 + 34 * out + 22 * t) * s.size * z;
+    if (s.age < 0.07) { g.fillStyle = "#ffe08a"; g.beginPath(); g.arc(p[0] + s.ox * z, p[1] + s.oy * z, 8 * s.size * z, 0, 7); g.fill(); }
+    const c = g.createRadialGradient(x, y, 0, x, y, size), a = 0.5 * (1 - t) ** 1.3;
+    c.addColorStop(0, `rgba(238,236,228,${a})`); c.addColorStop(0.6, `rgba(225,223,216,${a * 0.55})`); c.addColorStop(1, "rgba(220,218,212,0)");
+    g.fillStyle = c; g.beginPath(); g.arc(x, y, size, 0, 7); g.fill();
+  }
+}
+
+let last = 0, shown = 0, frames = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!paused) update(dt);
+  const marks = board.kinds.slice(), mark = (i, m) => { if (i >= 0 && marks[i]) marks[i] = marks[i] & 7 | m << 4; };
+  mark(chosen.hex, 4);
+  if (hover >= 0 && hover !== chosen.hex) mark(hover, at(hover) ? 6 : board.open(hover) ? 5 : 2);
+  view.paintHexes(marks);
+  view.draw();
+  const g = layer(view, $("marks"));
+  for (const r of regiments) if (r === chosen) drawRoute(view, g, map, r);
+  drawSmoke(g);
+  frames++;
+  if (now - shown > 500) {
+    $("state").innerHTML = `<b>${KINDS[chosen.kind].name}</b>: ${chosen.soldiers.length}, ${{ stand: "stoją w szyku", form: "ustawiają szyk", march: "maszerują" }[chosen.state]}<br>${Math.round(frames * 1000 / (now - shown))} klatek/s`;
+    frames = 0; shown = now;
+  }
+  requestAnimationFrame(frame);
+}
+
+(async () => {
+  view = new TerrainView($("gl"));
+  view.resize();
+  const maps = await fetch("data/maps/list.json", { cache: "no-store" }).then((r) => r.json()).catch(() => [{ name: "test" }]);
+  const name = params.get("mapa") || (maps.find((m) => !m.empty) || maps[0]).name;
+  for (const m of maps) { const o = document.createElement("option"); o.value = m.name; o.textContent = m.name + (m.empty ? " (pusta)" : ""); $("map").append(o); }
+  $("map").value = name; $("map").onchange = () => { params.set("mapa", $("map").value); location.search = params; };
+  const res = await fetch(`data/maps/${encodeURIComponent(name)}.json`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Brak mapy „${name}”.`);
+  await Promise.all([...ARMY.map(([k, c]) => dress(k, c)), view.loadTerrain("data/terrain/")]).catch((e) => { throw new Error(`${e.message}\nJednostki z Kozaków: python tools/make_web_cossacks.py "C:/gog/Cossacks - Back To War"`); });
+  map = new H4Map(await res.json());
+  await view.setMap(map, "data/objects/");
+  nav = new NavGrid(map);
+  view.cam.ortho = params.get("rzut") === "h4"; view.cam.scale = 1; view.show.hexes = true;
+  start();
+  view.extra = () => { const sides = groundSides(view); return regiments.flatMap((r) => r.soldiers.map((a) => soldierSprite(map, r, a, sides))); };
+  // trees before a regiment are seen through
+  view.fading = (things) => {
+    const near = view.sides()[1];
+    for (const t of things) if (regiments.some((r) => { const c = r.soldiers[r.soldiers.length >> 1], dx = t.at[0] - c.x, dz = t.at[2] - c.z, before = dx * near[0] + dz * near[1], aside = Math.abs(dx * near[1] - dz * near[0]); return aside < board.grid.width * 0.55 && before > -2 && before < board.grid.width * 0.5 + 2; })) t.fade = 0.4;
+  };
+  labels(); controls();
+  document.title += " — " + name;
+  requestAnimationFrame((t) => { last = shown = t; frame(t); });
+})().catch((e) => { $("error").textContent = e.message; console.error(e); });
+</script>
+</body>
+</html>

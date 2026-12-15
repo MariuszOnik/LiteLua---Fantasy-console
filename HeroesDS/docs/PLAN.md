@@ -31,6 +31,12 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   perspektywa (B); nakładki: romby (G), kolizje jak w edytorze (K), heksy bitwy (H, szerokość
   do wyboru). Brak: mosty (woda pod mostem blokuje), animacje obiektów, poziom podziemi,
   własne malowanie (dobór masek przejść — kiedyś; kodu edytora nie ma ani w odzysku, ani w homm4-mac).
+- **Próba: pułki z Kozaków na heksach (`html/kozacy.html`)**, bez zasad: muszkieterzy, grenadierzy,
+  pikinierzy (z oficerem i doboszem w pierwszym szeregu) i huzarzy; marsz po heksach, obrót, salwa z dymem,
+  cios, werbel. Grafika i dźwięki z *Cossacks: Back to War* tylko lokalnie:
+  `python -X utf8 tools/make_web_cossacks.py "C:/gog/Cossacks - Back To War"` (formaty GSC/GP/MD opisane
+  w nagłówku skryptu). Jednostki mają 16 kierunków (`round` w `actor.json`, `roundWay` w `army.js`).
+  Do decyzji Mańka: czy wchodzą do bitwy z zasadami.
 - **Prototyp pułku (`html/pulk.html`, logika `html/regiment.js`)**: 30 pikinierów jak w Total
   War, ruch swobodny bez siatki, kolizje = boxy zamkniętych pól; równy krok / lekko
   przesunięte, liczba, szereg, wielkość, tempo, pauza z rozkazami (spacja).
