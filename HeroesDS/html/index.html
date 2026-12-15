@@ -5,7 +5,8 @@
 <title>HeroesDS — HTML</title>
 <style>
   html, body { margin: 0; height: 100%; background: #34261a; color: #3a2614; font: 14px Georgia, serif; overflow: hidden; }
-  #map { position: absolute; inset: 0; cursor: grab; }
+  #gl, #map { position: absolute; left: 0; top: 0; }
+  #map { cursor: grab; }
   #panel { position: absolute; top: 8px; left: 8px; width: 330px; max-height: calc(100% - 40px); overflow: auto;
            background: #ead9b0; border: 3px solid #6b4a26; box-shadow: 0 2px 10px #000a; padding: 10px 12px; border-radius: 3px; }
   #panel h2 { margin: 0 0 2px; font-size: 19px; letter-spacing: .5px; }
@@ -28,15 +29,17 @@
 </style>
 </head>
 <body>
+<canvas id="gl"></canvas>
 <canvas id="map"></canvas>
 <div id="panel"><h2>HeroesDS</h2><div id="info" class="dim">Wczytywanie…</div></div>
 <div id="modal"><div><div id="modalText"></div><div class="bar" id="modalBar"></div></div></div>
-<div id="status">kółko: zoom · przeciągnij mapę: przesuń · klik na tarczę: bohater · przeciągnij tarczę albo klik na sąsiedni powiat: marsz ·
-  Enter: koniec tury · D: państwo i dyplomacja · F: mgła · Esc: odznacz</div>
+<div id="status">kółko: zoom · lewy: przesuń · prawy: obrót (Q/E, N: północ) · B: rzut 3D / H4 · tarcza: bohater, przeciągnij albo klik na sąsiedni powiat: marsz ·
+  Enter: koniec tury · D: dyplomacja · F: mgła · Esc: odznacz</div>
 <script src="vendor/fengari-web.js"></script>
 <script src="luadata.js"></script>
 <script src="map3d.js"></script>
 <script src="world.js"></script>
+<script src="gl3d.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

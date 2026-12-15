@@ -28,6 +28,12 @@ Nowy wpis na górze.
   `world.lua`: sąsiedzi w `W.ai_diplomacy` w stałej kolejności (było `pairs` po zbiorze —
   wybór wojny AI mógł wyjść inaczej na różnych maszynach).
   Serwer: `python -m http.server` w `HeroesDS/`, strona `/html/`.
+- **Mapa w 3D** (`html/gl3d.js`, WebGL): płaszczyzna z teksturą 2048 px (mipmapy, filtr
+  anizotropowy), kamera nad mapą — B: rzut H4 (orto, 30°, domyślny) / perspektywa jak
+  w Imperial Glory (przy zbliżeniu niżej i bardziej pochylona), prawy przycisk albo Q/E:
+  obrót, N: północ, kółko: zoom do kursora, przeciąganie trzyma punkt mapy pod kursorem.
+  Nazwy, tarcze bohaterów (na drzewcach) i trasy AI rzutowane na warstwę 2D; klik i marsz
+  przez promień do płaszczyzny. `?rzut=3d` — start w perspektywie.
 
 ## 2026-11-03 — Glyph test: bitwa C4 bez sprajtów (HTML/JS)
 

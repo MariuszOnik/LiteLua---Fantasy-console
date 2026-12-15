@@ -1,4 +1,4 @@
-// HeroesDS in the browser: the strategic map as on the 3DS (h20): the paper texture
+// HeroesDS in the browser: the strategic map as on the 3DS (h20), in 3D (gl3d.js): the paper texture
 // tinted by the counties' owners, fog of war, heroes marching county by county, battles,
 // the computer's turn, diplomacy. The rules are world/world.lua and combat/*.lua,
 // unchanged, run by fengari (Lua in JavaScript) through game.lua; this file only draws.
@@ -16,10 +16,9 @@ const info = document.getElementById("info");
 
 const S = {
   map: null, scen: null, style: null, creatures: null, N: 0,
-  paper: null, ids: null, image: null, img: null, middles: null, next: null,
+  paper: null, ids: null, image: null, middles: null, next: null, pawnPos: [],
   st: null, fogOn: true, known: null, seen: null,
   hero: 0, county: -1, view: "hero", why: "", trails: [], lastNews: [],
-  cam: { x: 0, y: 0, scale: 1 },
 };
 
 const fetchOk = async (path) => { const r = await fetch(path); if (!r.ok) throw new Error("Brak pliku " + path); return r; };
@@ -110,10 +109,10 @@ async function load() {
   S.fogOn = S.scen.fog !== false;
   S.known = new Uint8Array(counties.length);
   S.image = new ImageData(S.N, S.N);
-  S.img = document.createElement("canvas");
-  S.img.width = S.img.height = S.N;
+  view = new MapView3D(document.getElementById("gl"), h.world);
+  if (new URLSearchParams(location.search).get("rzut") === "3d") view.cam.ortho = false;   // ?rzut=3d
   fitView();
-  if (S.hero) centreOn(S.st.heroes[S.hero - 1].county, 3);
+  if (S.hero) centreOn(S.st.heroes[S.hero - 1].county, 45);
   repaint();
 }
 
@@ -175,63 +174,77 @@ function repaint() {
     const o = k * 4;
     out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = 255;
   }
-  S.img.getContext("2d").putImageData(S.image, 0, 0);
+  view.upload(S.image);
   showPanel();
   draw();
 }
 
 // --- the view --------------------------------------------------------------------------
+// --- the view: the map in 3D (gl3d.js), names, shields and marches over it -------------
 const toPx = (x) => (x / S.map.h.world + 0.5) * S.N;
-const screenOf = (px, py) => [S.cam.x + px * S.cam.scale, S.cam.y + py * S.cam.scale];
-const middleOf = (c) => S.middles[c] || [toPx(S.map.counties[c].cx), toPx(S.map.counties[c].cz)];
+const toWorld = (px) => (px / S.N - 0.5) * S.map.h.world;
+// a county's middle in world units (where its pawn stands)
+const middleOf = (c) => {
+  const m = S.middles[c];
+  return m ? [toWorld(m[0] + 0.5), toWorld(m[1] + 0.5)] : [S.map.counties[c].cx, S.map.counties[c].cz];
+};
+let view = null;
+const offScreen = (p) => !p || p[0] < -150 || p[1] < -80 || p[0] > innerWidth + 150 || p[1] > innerHeight + 80;
 
 function fitView() {
-  canvas.width = innerWidth; canvas.height = innerHeight;
-  S.cam.scale = Math.min(canvas.width, canvas.height) / S.N;
-  S.cam.x = (canvas.width - S.N * S.cam.scale) / 2;
-  S.cam.y = (canvas.height - S.N * S.cam.scale) / 2;
+  view.resize(innerWidth, innerHeight);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
+  canvas.style.width = innerWidth + "px"; canvas.style.height = innerHeight + "px";
 }
-function centreOn(c, scale) {
-  const [px, py] = middleOf(c);
-  if (scale) S.cam.scale = scale * Math.min(canvas.width, canvas.height) / S.N;
-  S.cam.x = canvas.width * 0.6 - px * S.cam.scale;
-  S.cam.y = canvas.height / 2 - py * S.cam.scale;
+function centreOn(c, dist) {
+  const [x, z] = middleOf(c);
+  view.cam.tx = x; view.cam.tz = z;
+  if (dist) view.cam.dist = dist;
+  view.clamp();
 }
 
+let frameQueued = false;
 function draw() {
-  const bg = S.style.view.background;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = `rgb(${bg})`;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.imageSmoothingEnabled = S.cam.scale < 1;
-  ctx.setTransform(S.cam.scale, 0, 0, S.cam.scale, S.cam.x, S.cam.y);
-  ctx.drawImage(S.img, 0, 0);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (frameQueued || !view) return;
+  frameQueued = true;
+  requestAnimationFrame(() => { frameQueued = false; drawNow(); });
+}
+function drawNow() {
+  view.draw(S.style.view.background);
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
   labels();
   trails();
   pawns();
 }
 
+// names lie on the map where the 3DS put them; their size follows the distance
 function labels() {
-  const v = S.style.view, pxPerCell = S.cam.scale * S.N / S.map.h.world;
+  const v = S.style.view;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  if (pxPerCell > 14) {
-    ctx.font = "italic 12px Georgia";
-    ctx.fillStyle = `rgb(${v.labels.county})`;
-    S.map.counties.forEach((c, k) => {
-      if (!c.vcount || !S.seen[k]) return;
-      const [sx, sy] = screenOf(toPx(c.cx), toPx(c.cz));
-      ctx.fillText(c.name, sx, sy + 16);
-    });
-  }
-  ctx.font = `bold ${Math.max(10, Math.min(20, pxPerCell * 1.6))}px Georgia`;
-  ctx.fillStyle = `rgb(${v.labels.province})`;
+  ctx.fillStyle = `rgb(${v.labels.county})`;
+  S.map.counties.forEach((c, k) => {
+    if (!c.vcount || !S.seen[k]) return;
+    const s = view.scaleAt(c.cx, c.cz);
+    if (s < 14) return;   // as K_COUNTY: counties' names only up close
+    const p = view.project(c.cx, 0, c.cz);
+    if (offScreen(p)) return;
+    ctx.font = `italic ${Math.round(Math.min(15, s * 0.5))}px Georgia`;
+    ctx.fillText(c.name, p[0], p[1] + Math.min(16, s * 0.55));
+  });
   const seenRegion = new Uint8Array(S.map.regions.length);
   S.map.counties.forEach((c, k) => { if (S.seen[k]) seenRegion[c.region] = 1; });
+  ctx.fillStyle = `rgb(${v.labels.province})`;
   S.map.regions.forEach((g, i) => {
-    if (g.kind === KIND_NEUTRAL || !seenRegion[i] || (g.kind === KIND_SEA && pxPerCell < 3)) return;
-    const [sx, sy] = screenOf(toPx(g.cx), toPx(g.cz));
-    ctx.fillText(g.kind === KIND_SEA ? g.name : g.name.toUpperCase(), sx, sy);
+    if (g.kind === KIND_NEUTRAL || !seenRegion[i]) return;
+    const s = view.scaleAt(g.cx, g.cz);
+    if (g.kind === KIND_SEA && s < 3) return;
+    const p = view.project(g.cx, 0, g.cz);
+    if (offScreen(p)) return;
+    ctx.font = `bold ${Math.round(Math.max(9, Math.min(24, s * 1.6)))}px Georgia`;
+    ctx.fillText(g.kind === KIND_SEA ? g.name : g.name.toUpperCase(), p[0], p[1]);
   });
 }
 
@@ -242,46 +255,63 @@ function trails() {
   ctx.lineWidth = 2;
   for (const t of S.trails) {
     if (!t.path.some((c) => S.seen[c] === 2)) continue;
-    ctx.strokeStyle = `rgba(${S.scen.realms[t.realm].color},0.9)`;
+    ctx.strokeStyle = `rgba(${S.scen.realms[t.realm].color},0.95)`;
     ctx.beginPath();
-    t.path.forEach((c, i) => { const [x, y] = screenOf(...middleOf(c)); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    let first = true;
+    for (const c of t.path) {
+      const [x, z] = middleOf(c), p = view.project(x, 0, z);
+      if (!p) continue;
+      first ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]);
+      first = false;
+    }
     ctx.stroke();
   }
   ctx.restore();
 }
 
-function pawnRadius() { return Math.max(7, Math.min(15, S.cam.scale * S.N / S.map.h.world * 0.45)); }
-
-// heroes: a shield in the realm's colour (the 3DS's far-away look), moves as dots
+// heroes: a shield in the realm's colour standing on a pole over its county, moves as dots
 function pawns() {
-  const R = pawnRadius();
-  S.st.heroes.forEach((h, i) => {
-    if (h.dead || (S.fogOn && S.seen[h.county] !== 2)) return;
-    let [x, y] = screenOf(...middleOf(h.county));
-    if (drag && drag.pawn === i + 1 && drag.moved) { x = drag.mx; y = drag.my; }
+  S.pawnPos = [];
+  const order = S.st.heroes.map((h, i) => i).filter((i) => {
+    const h = S.st.heroes[i];
+    return !h.dead && !(S.fogOn && S.seen[h.county] !== 2);
+  }).map((i) => { const [x, z] = middleOf(S.st.heroes[i].county); return [i, x, z, view.project(x, 0, z)]; })
+    .filter((e) => !offScreen(e[3])).sort((a, b) => b[3][2] - a[3][2]);   // far ones first
+  for (const [i, x, z, base] of order) {
+    const h = S.st.heroes[i];
+    const R = Math.max(6, Math.min(18, view.scaleAt(x, z) * 0.42));
+    let bx = base[0], by = base[1];
+    if (drag && drag.pawn === i + 1 && drag.moved) { bx = drag.mx; by = drag.my + R * 1.9; }
+    const cx = bx, cy = by - R * 1.9;
     const col = S.scen.realms[h.realm].color;
     ctx.save();
-    if (i + 1 === S.hero) { ctx.shadowColor = "#fff6c8"; ctx.shadowBlur = 14; }
+    ctx.fillStyle = "rgba(30,20,10,0.35)";
+    ctx.beginPath(); ctx.ellipse(bx, by, R * 0.7, R * 0.25, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#2a1a0c"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(cx, cy + R); ctx.stroke();
+    if (i + 1 === S.hero) { ctx.shadowColor = "#fff6c8"; ctx.shadowBlur = 16; }
     ctx.beginPath();
-    ctx.moveTo(x - R, y - R); ctx.lineTo(x + R, y - R); ctx.lineTo(x + R, y + R * 0.2);
-    ctx.quadraticCurveTo(x + R, y + R, x, y + R * 1.35);
-    ctx.quadraticCurveTo(x - R, y + R, x - R, y + R * 0.2);
+    ctx.moveTo(cx - R, cy - R); ctx.lineTo(cx + R, cy - R); ctx.lineTo(cx + R, cy + R * 0.1);
+    ctx.quadraticCurveTo(cx + R, cy + R * 0.9, cx, cy + R * 1.3);
+    ctx.quadraticCurveTo(cx - R, cy + R * 0.9, cx - R, cy + R * 0.1);
     ctx.closePath();
     ctx.fillStyle = `rgb(${col})`; ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.lineWidth = 2; ctx.strokeStyle = "#2a1a0c"; ctx.stroke();
+    ctx.stroke();
     ctx.fillStyle = col[0] + col[1] + col[2] > 500 ? "#2a1a0c" : "#fff8e8";
     ctx.font = `bold ${Math.round(R * 1.1)}px Georgia`;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(S.scen.realms[h.realm].name[0], x, y);
+    ctx.fillText(S.scen.realms[h.realm].name[0], cx, cy);
     if (h.realm === S.st.player) {
       for (let k = 0; k < 3; k++) {
-        ctx.beginPath(); ctx.arc(x - 6 + k * 6, y + R * 1.35 + 6, 2.4, 0, 7);
+        ctx.beginPath(); ctx.arc(cx - 6 + k * 6, cy - R - 6, 2.4, 0, 7);
         ctx.fillStyle = k < h.moves ? "#ffe680" : "#5a4630"; ctx.fill();
+        ctx.lineWidth = 1; ctx.stroke();
       }
     }
     ctx.restore();
-  });
+    S.pawnPos.push([i + 1, cx, cy, R]);
+  }
 }
 
 // --- the panel (the 3DS's top screen) --------------------------------------------------
@@ -329,7 +359,8 @@ function showPanel() {
   if (news.length) s += `<h3>Wieści</h3><ul class="news">${news.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
   s += `<div class="bar"><button onclick="endTurn()">Koniec tury (Enter)</button>
     <button onclick="toggleRealm()">${S.view === "realm" ? "Mapa" : "Państwo i dyplomacja"} (D)</button>
-    <button onclick="nextHero()">Następny bohater</button></div>`;
+    <button onclick="nextHero()">Następny bohater</button>
+    <button onclick="view.cam.ortho = !view.cam.ortho; showPanel(); draw()">${view.cam.ortho ? "Rzut: H4 (orto)" : "Rzut: 3D"} (B)</button></div>`;
   info.className = "";
   info.innerHTML = s;
 }
@@ -406,42 +437,55 @@ function nextHero() {
 
 // --- input -----------------------------------------------------------------------------
 function pawnAt(sx, sy) {
-  const R = pawnRadius() * 1.3;
-  for (let i = S.st.heroes.length - 1; i >= 0; i--) {
-    const h = S.st.heroes[i];
-    if (h.dead || (S.fogOn && S.seen[h.county] !== 2)) continue;
-    const [x, y] = screenOf(...middleOf(h.county));
-    if (Math.abs(sx - x) < R && Math.abs(sy - y) < R * 1.2) return i + 1;
+  for (let k = (S.pawnPos || []).length - 1; k >= 0; k--) {
+    const [h, x, y, R] = S.pawnPos[k];
+    if (Math.abs(sx - x) < R * 1.2 && sy > y - R * 1.3 && sy < y + R * 1.5) return h;
   }
   return 0;
 }
 function countyAt(sx, sy) {
-  const px = Math.floor((sx - S.cam.x) / S.cam.scale), py = Math.floor((sy - S.cam.y) / S.cam.scale);
+  const g = view.ground(sx, sy);
+  if (!g) return -1;
+  const px = Math.floor(toPx(g[0])), py = Math.floor(toPx(g[1]));
   if (px < 0 || py < 0 || px >= S.N || py >= S.N) return -1;
   const id = S.ids[py * S.N + px];
   return id < S.map.counties.length ? id : -1;
 }
 
+// left: a pawn (drag: march) or the map (drag: pan, the ground keeps under the cursor);
+// right: turn round
 let drag = null;
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("mousedown", (e) => {
   if (!S.st) return;
+  if (e.button === 2) { drag = { x: e.clientX, y: e.clientY, turn: true, moved: true }; return; }
   const p = pawnAt(e.clientX, e.clientY);
-  drag = { x: e.clientX, y: e.clientY, moved: false, pawn: p && S.st.heroes[p - 1].realm === S.st.player ? p : 0, hit: p };
+  drag = { x: e.clientX, y: e.clientY, moved: false, pawn: p && S.st.heroes[p - 1].realm === S.st.player ? p : 0, hit: p,
+    anchor: view.ground(e.clientX, e.clientY) };
   canvas.style.cursor = "grabbing";
 });
 addEventListener("mousemove", (e) => {
   if (!drag) return;
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+  const dx = e.clientX - drag.x;
+  if (drag.turn) {
+    view.cam.yaw += dx * 0.006;
+    drag.x = e.clientX;
+    draw();
+    return;
+  }
+  if (!drag.moved && Math.abs(dx) + Math.abs(e.clientY - drag.y) > 4) drag.moved = true;
   if (drag.pawn) { drag.mx = e.clientX; drag.my = e.clientY; }
-  else { S.cam.x += dx; S.cam.y += dy; drag.x = e.clientX; drag.y = e.clientY; }
+  else if (drag.anchor) {
+    const g = view.ground(e.clientX, e.clientY);
+    if (g) { view.cam.tx += drag.anchor[0] - g[0]; view.cam.tz += drag.anchor[1] - g[1]; view.clamp(); }
+  }
   draw();
 });
 addEventListener("mouseup", (e) => {
   canvas.style.cursor = "grab";
   const d = drag;
   drag = null;
-  if (!d || !S.st) return;
+  if (!d || !S.st || d.turn) return;
   if (d.pawn && d.moved) {          // a pawn dragged onto a county: march
     S.hero = d.pawn;
     const c = countyAt(e.clientX, e.clientY);
@@ -459,20 +503,21 @@ addEventListener("mouseup", (e) => {
 });
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
-  const k = Math.exp(-e.deltaY * 0.0015), s = Math.min(8, Math.max(0.1, S.cam.scale * k));
-  const f = s / S.cam.scale;
-  S.cam.x = e.clientX - (e.clientX - S.cam.x) * f;
-  S.cam.y = e.clientY - (e.clientY - S.cam.y) * f;
-  S.cam.scale = s;
+  view.zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * 0.0012));
   draw();
 }, { passive: false });
 addEventListener("keydown", (e) => {
   if (!S.st || document.getElementById("modal").style.display === "flex") return;
+  const k = e.key.toLowerCase();
   if (e.key === "Enter") endTurn();
-  else if (e.key === "d" || e.key === "D") toggleRealm();
-  else if (e.key === "f" || e.key === "F") { S.fogOn = !S.fogOn; repaint(); }
+  else if (k === "d") toggleRealm();
+  else if (k === "f") { S.fogOn = !S.fogOn; repaint(); }
+  else if (k === "b") { view.cam.ortho = !view.cam.ortho; showPanel(); draw(); }
+  else if (k === "q") { view.cam.yaw -= 15 * DEG; draw(); }
+  else if (k === "e") { view.cam.yaw += 15 * DEG; draw(); }
+  else if (k === "n") { view.cam.yaw = 0; draw(); }
   else if (e.key === "Escape") { S.county = -1; S.why = ""; repaint(); }
 });
-addEventListener("resize", () => { if (S.img) { canvas.width = innerWidth; canvas.height = innerHeight; draw(); } });
+addEventListener("resize", () => { if (view) { fitView(); draw(); } });
 
 load().catch((e) => { info.textContent = "Błąd: " + e.message; console.error(e); });
