@@ -707,6 +707,8 @@ function frame(now) {
   view.cam.ortho = params.get("rzut") === "h4";
   if (mode === "hexes") $("size").value = SIZES.hexes;
   sounds = new Sounds(list);
+  // browsers let sound in after the first click or key, wherever it was
+  for (const e of ["pointerdown", "keydown"]) addEventListener(e, () => sounds.start(), { once: true, capture: true });
   restart();
   view.extra = sprites;
   labels(); controls();

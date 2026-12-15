@@ -71,7 +71,7 @@ function drawRoute(view, g, map, r) {
   g.beginPath(); g.moveTo(e[0], e[1] - 30); g.lineTo(e[0] + 18, e[1] - 24); g.lineTo(e[0], e[1] - 18); g.fill();
 }
 
-// The game's sounds. Steps: a loop for each creature, as loud as many of its men walk; not in
+// The game's sounds. Steps: a loop for each creature, as loud as the regiment of it that walks most, a little more for others; not in
 // step = a few loops, each off the others. Blows and cries: only so many at a time, or a
 // battle would be one roar. Browsers give sound only after a click: start() in one.
 class Sounds {
@@ -96,16 +96,21 @@ class Sounds {
       src.buffer = bufs.walk; src.loop = true; src.playbackRate.value = i ? 0.94 + i * 0.04 : 1;
       src.connect(i ? rest : all); src.start(0, at * bufs.walk.duration);
     });
-    this.loops.push({ name: u.name, all, rest });
+    // the recordings differ: a man's step is five times as quiet as a dragon's
+    const wave = bufs.walk.getChannelData(0);
+    let sum = 0;
+    for (const v of wave) sum += v * v;
+    this.loops.push({ name: u.name, all, rest, level: Math.min(4, 0.022 / (Math.sqrt(sum / wave.length) || 1)) });
   }
 
   steps(regiments, on) {
     for (const l of this.loops) {
-      let men = 0, walk = 0, loose = 0;
-      for (const r of regiments) if (r.unit.name === l.name) {
-        men += r.soldiers.length; walk += r.soldiers.filter((a) => a.anim === "walk").length; loose = Math.max(loose, r.look.loose);
+      let most = 0, sum = 0, loose = 0;
+      for (const r of regiments) if (r.unit.name === l.name && r.soldiers.length) {
+        const part = r.soldiers.filter((a) => a.anim === "walk").length / r.soldiers.length;
+        most = Math.max(most, part); sum += part; loose = Math.max(loose, r.look.loose);
       }
-      l.all.gain.setTargetAtTime(on && men ? walk / men * 0.35 : 0, this.ctx.currentTime, 0.08);
+      l.all.gain.setTargetAtTime(on ? (most + (sum - most) * 0.2) * l.level : 0, this.ctx.currentTime, 0.08);
       l.rest.gain.setTargetAtTime(loose * 0.8, this.ctx.currentTime, 0.1);
     }
   }
