@@ -17,10 +17,10 @@ const CREATURES = {
     even: { hp: 30, dmg: [5, 11], attack: 10, defense: 10 } },
   orc: { one: "ork", many: "Orkowie", hp: 12, dmg: [1, 3], attack: 11, defense: 9, reach: 80,
     shoot: { range: 13, dmg: [1, 3], shots: 6, salvo: 2, speed: 8, reload: 1, look: "axe" },
-    even: { hp: 30, dmg: [5, 11], attack: 10, defense: 10, shot: [3, 7] } },
+    even: { hp: 30, dmg: [5, 11], attack: 10, defense: 10, shot: [2, 5] } },
   crossbowman: { one: "kusznik", many: "Kusznicy", hp: 10, dmg: [2, 3], attack: 9, defense: 11, reach: 75, shy: true,
     shoot: { range: 28, dmg: [2, 3], shots: 10, salvo: Infinity, speed: 15, reload: 2.6, look: "bolt" },
-    even: { hp: 22, dmg: [2, 5], attack: 10, defense: 9, shot: [5, 10] } },
+    even: { hp: 22, dmg: [2, 5], attack: 10, defense: 9, shot: [4, 7] } },
 };
 const ENGAGE = 2.4;                               // men this near (ground units) start a fight
 const SIGHT = 9;                                  // a regiment left to itself charges from here
@@ -339,7 +339,10 @@ class Battle {
   hurt(b, r, from, [lo, hi], missile, more = 1) {
     const q = b.r;
     if (this.tactics) more *= (TACTICS[this.side(r, q)] || 1) * this.height(from, [b.x, b.z]);
-    b.hp -= more * (lo + Math.random() * (hi - lo)) * r.creature.attack / (q.creature.defense * (q.guard ? GUARD : 1));
+    const harm = more * (lo + Math.random() * (hi - lo)) * r.creature.attack / (q.creature.defense * (q.guard ? GUARD : 1));
+    // missiles fall on anybody: wounds spread over a regiment would kill nobody for long, so
+    // one kills outright as often as its harm is a part of a life, or does nothing
+    if (!missile) b.hp -= harm; else if (Math.random() * b.hp < harm) b.hp = 0;
     if (missile && q.alone && !q.prey && !q.routing && r.side !== q.side) this.attack(q, r);   // not to be shot at for nothing
     if (b.hp <= 0) {
       q.morale -= MORALE.death / q.began; q.calm = 0; q.hit = true;

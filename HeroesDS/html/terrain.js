@@ -84,6 +84,7 @@ const GRID_FS = `#version 300 es
         if (mark == 3u) over(vec3(1.0, 0.5, 0.1), 0.45);
         if (mark == 4u) over(vec3(1.0, 0.85, 0.2), 0.42);
         if (mark == 5u) over(vec3(1.0, 1.0, 1.0), 0.6);
+        if (mark == 6u) over(vec3(1.0, 0.75, 0.65), 0.4);
         if (h == hover) over(vec3(1.0), 0.25);
         over(vec3(1.0, 0.97, 0.8), (k >= 4u ? 0.2 : 0.7) * clamp(1.5 - px, 0.0, 1.0));   // closed: faint
       }

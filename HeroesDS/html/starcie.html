@@ -11,6 +11,8 @@
 <div id="panel">
   <h2>Ludzie i orkowie</h2>
   <div class="two"><button id="live" title="aktywna pauza">na żywo</button><button id="turns">tury</button><button id="hexes">heksy</button></div>
+  <div class="two who"><label>ludzie: <select id="who0"><option value="player">gracz</option><option value="npc">komputer</option><option value="hold">komputer, broni się</option></select></label>
+    <label>orkowie: <select id="who1"><option value="player">gracz</option><option value="npc" selected>komputer</option><option value="hold">komputer, broni się</option></select></label></div>
   <div class="two"><button id="charge">Do boju!</button><button id="again">Od nowa</button></div>
   <label>pułków na stronę: <b id="sidesV"></b> <input type="range" id="sides" min="1" max="4" value="3"></label>
   <label>w tym kuszników: <b id="bowsV"></b> <input type="range" id="bows" min="0" max="3" value="1"></label>
@@ -22,7 +24,6 @@
   <label>szybkość: ×<b id="fastV"></b> <input type="range" id="fast" min="1" max="4" value="1"></label>
   <details><summary>więcej</summary>
     <label title="Wyłączone: liczby z Heroes IV, pikinier to oddział 2. poziomu, ork 1."><input type="checkbox" id="even" checked> równi w walce</label>
-    <label><input type="checkbox" id="alone" checked> orkowie sami atakują</label>
     <div class="two"><button id="step">równy krok</button><button id="loose">lekko przesunięte</button></div>
     <label>wielkość: <b id="sizeV"></b>% <input type="range" id="size" min="25" max="100" step="5" value="50"></label>
     <label><input type="checkbox" id="sound" checked> dźwięk</label>
@@ -32,7 +33,7 @@
   </details>
   <div id="state">Wczytywanie…</div>
 </div>
-<div id="bar"><span id="order"></span><button id="wait">Czekaj (C)</button><button id="defend">Broń się (O)</button></div>
+<div id="bar"><span id="order"></span><span id="acts"><button id="actMove">Ruch (R)</button><button id="actMelee">Atak (A)</button><button id="actShoot">Strzał (S)</button></span><button id="wait">Czekaj (C)</button><button id="defend">Broń się (O)</button><button id="auto1" title="Komputer wybierze za ciebie rozkaz dla tego pułku">Auto (T)</button></div>
 <div id="tip"></div>
 <div id="paused"></div>
 <div id="error"></div>
@@ -52,11 +53,23 @@ const params = new URLSearchParams(location.search);
 const mapName = params.get("mapa") || "test";
 const look = { files: 10, size: 0.5, pace: 1, loose: 1 };     // of all regiments
 const NAMES = ["I", "II", "III", "IV"], COLORS = ["#5b2a8c", "#4d5a2a"], LOOKS = { front: "", flank: "z flanki ×1,5", rear: "od tyłu ×2" };
-const TELL = { charge: "Szarża!", brace: "Na piki!", flank: "Z flanki!", rear: "Od tyłu!", rout: "Uciekają!", rally: "Wracają!" };
+const TELL = { charge: "Szarża!", brace: "Na piki!", flank: "Z flanki!", rear: "Od tyłu!", rout: "Uciekają!", rally: "Wracają!", answer: "Odwet!" };
 let mode = { tury: "turns", heksy: "hexes" }[params.get("tryb")] || "live";
 let view, map, nav, units, sounds, battle, field, picked = null, paused = false, note = "", border = [];
 const SIZES = { free: 50, hexes: 40 };             // of the men, %; hexes follow them
-let board = null, seat = null, framed = null;     // seat: from where the attack under the mouse would go
+let board = null, framed = null;
+let action = null;                                // "move", "melee", "shoot"; null: what is under the mouse decides
+const ACTS = { move: "actMove", melee: "actMelee", shoot: "actShoot" }, SIDES = { front: "przód", flank: "bok ×1,5", rear: "tył ×2" };
+// the cursors: a sword by the way of the blow, a bow, a boot's arrow, no
+const cursor = (body, x = 16, y = 16) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${body}</svg>`)}") ${x} ${y}, pointer`;
+const inked = (d, fill, more = "") => `<path d="${d}" fill="${fill}" stroke="#1c1208" stroke-width="1.6" stroke-linejoin="round" ${more}/>`;
+const SWORDS = [0, 1, 2, 3, 4, 5].map((d) => cursor(`<g transform="rotate(${d * 60} 16 16)">${inked("M31 16 L26 13 H11 V19 H26 Z", "#e4e8ee")}${inked("M8 9 H11 V23 H8 Z", "#d8a838")}${inked("M1 14 H8 V18 H1 Z", "#7a4a22")}</g>`));
+const CURSORS = {
+  shoot: cursor(`<path d="M9 3 Q25 16 9 29" fill="none" stroke="#1c1208" stroke-width="5"/><path d="M9 3 Q25 16 9 29" fill="none" stroke="#b87838" stroke-width="2.6"/><path d="M9 3 V29" stroke="#f0e8d0" stroke-width="1.4"/>${inked("M2 15 H24 V11 L31 16 L24 21 V17 H2 Z", "#e4e8ee")}`),
+  no: cursor(`<circle cx="16" cy="16" r="11" fill="none" stroke="#1c1208" stroke-width="6"/><circle cx="16" cy="16" r="11" fill="none" stroke="#d83a28" stroke-width="3.4"/><path d="M8.5 8.5 L23.5 23.5" stroke="#d83a28" stroke-width="3.4"/>`),
+};
+const WALKS = [0, 1, 2, 3, 4, 5].map((d) => cursor(`<g transform="rotate(${d * 60} 16 16)">${inked("M3 12 H16 V5 L29 16 L16 27 V20 H3 Z", "#8fd060")}</g>`));
+const TURNS = [0, 1, 2, 3, 4, 5].map((d) => cursor(`<g transform="rotate(${d * 60} 16 16)">${inked("M12 5 L27 16 L12 27 L16 16 Z", "#ffd84a")}</g>`));
 let shouts = [], clock = 0, orders = 0, pauses = 0, mouse = null;
 const results = {};                               // how the last battle of each mode ended
 
@@ -127,7 +140,6 @@ function restart() {
     const r = new Regiment(nav, ...p, { ...look, count }, dir, units[creature]);
     r.name = NAMES[battle.regiments.filter((q) => q.side === side).length];
     battle.add(r, side, creature);
-    if (side) r.alone = $("alone").checked;
   });
   const n = +$("sides").value, bows = Math.min(n, +$("bows").value), back = bows < n ? 4.2 : 0;
   army(a, f, 0, "pikeman", n - bows, +$("pikes").value);
@@ -152,7 +164,6 @@ function restartHexes() {
       const r = new Regiment(nav, ...board.centre(hex), { ...look, count: men[side], files: hexFiles(men[side]) }, HEX_WAYS[dir], units[creature]);
       r.name = NAMES[battle.regiments.filter((q) => q.side === side).length];
       battle.put(r, side, creature, hex, dir);
-      if (side) r.alone = $("alone").checked;
     }
   };
   put(0, "pikeman", 2, n - bows, n - bows); put(0, "crossbowman", n > bows ? 1 : 2, bows, bows); put(1, "orc", 8, n, n);
@@ -175,14 +186,26 @@ function frameField() {
 
 function begin() {
   frameField();
-  picked = battle.regiments[0]; seat = null;
+  picked = battle.regiments.find(mine) || null; action = null; shownPlan = null;
+  command();
   note = ""; shouts = []; border = []; clock = orders = pauses = 0; paused = false;
   labels();
 }
 
 const at = (x, z) => view.project(x, map.heightAt(x, z) * UP, z);
+const mine = (r) => $("who" + r.side).value === "player";
+// who gives the orders: the player, or the computer, that attacks or only holds its ground
+function command() {
+  const who = [0, 1].map((s) => $("who" + s).value);
+  battle.computer = who.map((w) => w !== "player");
+  for (const r of battle.regiments) {
+    r.alone = who[r.side] === "npc";
+    if (r.alone && who[0] !== "player") r.sight = Infinity;       // nobody else would begin
+  }
+  if (picked && !mine(picked)) picked = null;
+}
 const alive = (side) => battle.standing(side);
-const chosen = () => (mode !== "live" ? (battle.phase === "order" && battle.current.side === 0 ? battle.current : null) : picked && picked.soldiers.length && !picked.routing ? picked : null);
+const chosen = () => (mode !== "live" ? (battle.phase === "order" && mine(battle.current) ? battle.current : null) : picked && picked.soldiers.length && !picked.routing ? picked : null);
 
 // a regiment's shield hangs over its middle
 function shield(r) {
@@ -201,39 +224,118 @@ function click(e) {
   sounds.start();
   const r = chosen(), q = regimentAt(e.offsetX, e.offsetY);
   note = "";
-  if (q && q.side === 0 && mode === "live") { if (!q.routing) picked = q; return; }
-  if (!r || (q && q.side === 0)) return;
-  if (q) {
-    aim(r, q, e.offsetX, e.offsetY);
-    if (battle.attack(r, q, seat && seat.hex) === false) note = "Tam nie ma drogi."; else orders++;
-    return;
-  }
+  if (mode === "hexes") { if (r) clickHex(r, e.offsetX, e.offsetY); return; }
+  if (q && mode === "live" && mine(q) && (!r || q.side === r.side)) { if (!q.routing) picked = q; return; }
+  if (!r || (q && q.side === r.side)) return;
+  if (q) { if (battle.attack(r, q) === false) note = "Tam nie ma drogi."; else orders++; return; }
   const p = view.pick(e.offsetX, e.offsetY);
   if (!p) return;
-  if (battle.march(r, ...p)) orders++; else note = mode === "hexes" ? "Za daleko: tylko na jasne heksy." : "Tam nie ma drogi.";
+  if (battle.march(r, ...p)) orders++; else note = "Tam nie ma drogi.";
 }
 
-// On hexes: the hex to strike q from, on the side of it where the mouse is; from the shield the best.
-function aim(r, q, sx, sy) {
-  seat = null;
-  if (mode !== "hexes") return;
-  const seats = battle.seats(r, q), p = view.pick(sx, sy);
-  if (!seats.length || (r.creature.shy && battle.shots.look(r, q) === "ready")) return;
-  seat = seats[0];
-  if (!p || board.at(...p) !== q.hex) return;
-  const c = board.centre(q.hex), near = (s) => { const h = board.centre(s.hex); return (h[0] - c[0]) * (p[0] - c[0]) + (h[1] - c[1]) * (p[1] - c[1]); };
-  seat = seats.sort((a, b) => near(b) - near(a))[0];
+// On hexes: what a click here would do for r. { act: "move" | "turn" | "melee" | "shoot" | "no",
+// hex: where r would stand, dir: where it would look, q, seats, why }
+function plan(r, sx, sy) {
+  const p = view.pick(sx, sy), hex = p ? board.at(...p) : -1;
+  const shielded = battle.regiments.find((q) => { const c = q.soldiers.length && shield(q); return c && Math.abs(sx - c[0]) < 22 && Math.abs(sy - c[1]) < 13; });
+  const q = shielded || (hex >= 0 && battle.at(hex));
+  // the part of the hex under the mouse: one of its six sides, or the middle (null)
+  let part = null;
+  if (p && hex >= 0 && !shielded) {
+    const c = board.centre(hex), dx = p[0] - c[0], dz = p[1] - c[1];
+    if (Math.hypot(dx, dz) > board.grid.width * 0.16) part = (Math.round(Math.atan2(dx + dz, dx - dz) / (Math.PI / 3)) + 6) % 6;
+  }
+  const no = (why) => ({ act: "no", why, q });
+  if (q && q.side !== r.side) {
+    if (action === "move") return no("wybrany jest ruch");
+    const sees = battle.shots.look(r, q), seats = battle.seats(r, q);
+    if (action === "shoot" || (action !== "melee" && sees === "ready" && (r.creature.shy || !seats.length)))
+      return sees === "ready" ? { act: "shoot", q, hex: -1 } : no({ far: "za daleko na strzał", hill: "strzał zasłania wzgórze" }[sees] || (battle.shots.loaded(r) ? "wróg obok, nie da się strzelać" : "nie ma czym strzelać"));
+    if (!seats.length) return no("za daleko na atak");
+    let seat = seats[0];
+    if (part !== null) {
+      const off = (s) => { const d = Math.abs(board.dir(q.hex, s.hex) - part); return Math.min(d, 6 - d); };
+      seat = seats.slice().sort((a, b) => off(a) - off(b))[0];
+    }
+    return { act: "melee", q, seat, seats, hex: seat.hex, dir: board.dir(seat.hex, q.hex) };
+  }
+  if (q && q !== r) return no("");
+  if (hex < 0) return no("");
+  const foe = battle.nearest(r), dir = part !== null ? part : q === r ? r.dir : foe ? board.dir(hex, foe.hex) : r.dir;
+  if (q === r) return { act: "turn", hex, dir };
+  if (action === "melee" || action === "shoot") return no("wskaż wroga");
+  if (!battle.reachable.has(hex)) return no(board.open(hex) ? "za daleko" : "tu nie wejdziemy");
+  return { act: "move", hex, dir, cost: battle.reachable.get(hex).cost };
+}
+
+function clickHex(r, sx, sy) {
+  const w = plan(r, sx, sy);
+  let done = false;
+  if (w.act === "turn") { battle.rotate(r, w.dir); return; }
+  if (w.act === "move") done = battle.march(r, ...board.centre(w.hex), w.dir);
+  else if (w.act === "melee") done = battle.attack(r, w.q, w.seat.hex, "melee");
+  else if (w.act === "shoot") done = battle.attack(r, w.q, -1, "shoot");
+  else note = w.why ? w.why[0].toUpperCase() + w.why.slice(1) + "." : "";
+  if (done) { orders++; action = null; }
+}
+
+// the plan shown: cursor and words at the mouse
+let shownPlan = null;
+function tipHex() {
+  const r = chosen(), el = $("tip"), w = (shownPlan = r && mouse ? plan(r, ...mouse) : null), out = [];
+  $("gl").style.cursor = !w ? "default" : w.act === "melee" ? SWORDS[w.dir] : w.act === "move" ? WALKS[w.dir] : w.act === "turn" ? TURNS[w.dir] : CURSORS[w.act];
+  const q = w && w.q && w.q.side !== r.side ? w.q : mouse && !w ? regimentAt(...mouse) : null;
+  if (q) {
+    out.push(`<b>${q.creature.many} ${q.name}</b>: ${q.soldiers.length}`);
+    if (battle.morale) out.push(q.routing ? "uciekają" : `morale ${Math.max(0, Math.round(q.morale))}${q.morale < MORALE.low ? " — zaraz uciekną" : ""}`);
+  }
+  if (w && (w.act === "melee" || w.act === "shoot")) {
+    const o = w.seat || battle.judge(r, q, r.hex, 0);
+    out.push(w.act === "melee" ? `<b>atak: ${SIDES[o.side]}</b>` : `<b>strzał</b>${o.side === "front" ? "" : " · " + SIDES[o.side]}`);
+    if (w.act === "melee" && o.charge === true) out.push("szarża: pierwszy cios ×1,6");
+    if (w.act === "melee" && o.charge === "stopped") out.push("<b>uwaga: piki zatrzymają szarżę</b>");
+    const h = Math.round((o.height - 1) * 100);
+    if (Math.abs(h) >= 5) out.push(h > 0 ? `z góry +${h}%` : `pod górę ${h}%`);
+    if (w.act === "melee" && q.answered) out.push("już nie odda w tej rundzie");
+  } else if (w && w.act === "move") out.push(`ruch: ${w.cost} z ${HEXES.move} pkt`);
+  else if (w && w.act === "turn") out.push("obrót w miejscu (za darmo)");
+  else if (w && w.why) out.push(w.why);
+  el.style.display = out.length ? "block" : "none";
+  if (!out.length) return;
+  el.innerHTML = out.join("<br>");
+  el.style.left = mouse[0] + 22 + "px"; el.style.top = mouse[1] + 18 + "px";
+}
+
+// on the ground: where the regiment would stand and look; what each side of the foe is worth
+function drawPlan(g) {
+  const w = shownPlan;
+  if (!w || !chosen()) return;
+  if (w.act === "move" || w.act === "turn" || w.act === "melee") {
+    g.strokeStyle = "#fff"; g.lineWidth = 4; g.beginPath();
+    for (const d of [-1, 0, 1]) side(g, w.hex, w.dir + d, 0.86);
+    g.stroke();
+    const c = board.centre(w.hex), [x, z] = HEX_WAYS[w.dir], l = board.grid.width;
+    const p = [[0.4, 0], [0.2, 0.16], [0.2, -0.16]].map(([a, b]) => at(c[0] + (x * a - z * b) * l, c[1] + (z * a + x * b) * l));
+    if (p.every(Boolean)) { g.fillStyle = "#ffffffd0"; g.beginPath(); p.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.fill(); }
+  }
+  if (w.act !== "melee") return;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  for (const s of w.seats) {
+    const p = at(...board.centre(s.hex));
+    if (!p) continue;
+    g.font = `${s === w.seat ? "bold 15px" : "13px"} Georgia, serif`; g.strokeStyle = "#1c1208"; g.lineWidth = 3.5; g.fillStyle = s === w.seat ? "#ffe880" : "#f0e0d0";
+    g.strokeText(SIDES[s.side], ...p); g.fillText(SIDES[s.side], ...p);
+  }
 }
 
 // what an attack on the regiment under the mouse would be worth
 function tip() {
+  if (mode === "hexes") { tipHex(); return; }
   const r = chosen(), q = mouse && regimentAt(...mouse), el = $("tip");
   $("gl").style.cursor = q ? "pointer" : "";
-  el.style.display = r && q && q.side ? "block" : "none";
-  seat = null;
-  if (!r || !q || !q.side) return;
-  aim(r, q, ...mouse);
-  const o = seat || battle.odds(r, q), sees = battle.shots.look(r, q), shot = mode === "hexes" && (seat || sees === "far") ? null : sees, out = [`<b>${q.creature.many} ${q.name}</b>: ${q.soldiers.length}`];
+  el.style.display = r && q && q.side !== r.side ? "block" : "none";
+  if (!r || !q || q.side === r.side) return;
+  const o = battle.odds(r, q), shot = battle.shots.look(r, q), out = [`<b>${q.creature.many} ${q.name}</b>: ${q.soldiers.length}`];
   if (battle.morale) out.push(q.routing ? "uciekają" : `morale ${Math.max(0, Math.round(q.morale))}${q.morale < MORALE.low ? " — zaraz uciekną" : ""}`);
   if (mode !== "live") {
     if (!shot || shot === "far") out.push(battle.canStrike(q) ? "w zasięgu tej tury" : "za daleko — tylko podejdziemy");
@@ -243,7 +345,6 @@ function tip() {
   if (shot && mode === "live" && q.state === "fight") out.push("<b>uwaga: trafimy też swoich!</b>");
   if (o.side !== "front") out.push(LOOKS[o.side]);
   if (o.charge === true && !shot) out.push("szarża: pierwszy cios ×1,6");
-  if (o.charge === "stopped" && !shot) out.push("<b>uwaga: piki zatrzymają szarżę</b>");
   const h = Math.round((o.height - 1) * 100);
   if (Math.abs(h) >= 5) out.push(h > 0 ? `z góry +${h}%` : `pod górę ${h}%`);
   el.innerHTML = out.join("<br>");
@@ -264,14 +365,20 @@ function controls() {
     mode = m; $("size").value = SIZES[m === "hexes" ? "hexes" : "free"];
     restart();
   };
-  $("alone").onchange = () => { for (const r of battle.regiments) if (r.side) r.alone = $("alone").checked; };
+  $("who0").onchange = $("who1").onchange = (e) => { e.target.blur(); command(); };
   $("step").onclick = () => both("loose", 0);
   $("loose").onclick = () => both("loose", 1);
   $("charge").onclick = () => {
     sounds.start(); orders++;
     for (const r of [...alive(0), ...alive(1)]) { const q = battle.closest(r, alive(1 - r.side))[0]; if (q) battle.attack(r, q); if (r.side) r.sight = Infinity; }
   };
-  const turn = (what) => () => { const r = chosen(); if (mode === "live" || !r) return; sounds.start(); if (battle[what](r)) orders++; };
+  const turn = (what) => () => { const r = chosen(); if (mode === "live" || !r) return; sounds.start(); note = ""; action = null; if (battle[what](r)) orders++; };
+  for (const k in ACTS) $(ACTS[k]).onclick = () => { action = action === k ? null : k; };
+  $("auto1").onclick = () => {
+    const r = chosen();
+    if (mode === "live" || !r) return;
+    sounds.start(); action = null; note = ""; r.alone = true; battle.think(r); r.alone = false; orders++;
+  };
   $("wait").onclick = turn("wait"); $("defend").onclick = turn("defend");
   $("view").onclick = swap; $("solid").onchange = solid;
   window.addEventListener("keydown", (e) => {
@@ -279,9 +386,10 @@ function controls() {
     if (k === " ") { e.preventDefault(); document.activeElement.blur(); pause(!paused); }
     else if (k === "tab") {
       e.preventDefault();
-      const own = alive(0);
+      const own = battle.regiments.filter((r) => mine(r) && r.soldiers.length && !r.routing);
       if (mode === "live" && own.length) picked = own[(own.indexOf(picked) + 1) % own.length];
-    } else if (k === "c") $("wait").onclick(); else if (k === "o") $("defend").onclick();
+    } else if (k === "c") $("wait").onclick(); else if (k === "o") $("defend").onclick(); else if (k === "t") $("auto1").onclick();
+    else if (mode === "hexes" && "ras".includes(k) && k) $(ACTS[{ r: "move", a: "melee", s: "shoot" }[k]]).onclick();
     else if (k === "b") swap(); else if (k === "k") solid(); else if (k === "1") view.cam.scale = 1;
   });
   window.addEventListener("resize", () => view.resize());
@@ -447,7 +555,13 @@ function report() {
   if (mode !== "live") {
     const r = battle.current;
     $("order").innerHTML = battle.phase === "over" ? "Koniec bitwy" : !r ? "" : `Runda ${battle.round} · <b>${r.creature.many} ${r.name}</b>${chosen() ? " — twój rozkaz" : ""}`;
-    $("wait").disabled = !chosen() || r.later || !battle.queue.length; $("defend").disabled = !chosen();
+    $("wait").disabled = !chosen() || r.later || !battle.queue.length; $("defend").disabled = $("auto1").disabled = !chosen();
+    const c = chosen();
+    $("acts").style.display = mode === "hexes" ? "" : "none";
+    if (mode === "hexes") {
+      $("actMove").disabled = $("actMelee").disabled = !c;
+      $("actShoot").disabled = !c || !battle.shots.loaded(c) || battle.foesBeside(c.hex, c.side).length > 0;
+    }
   }
   return out.join("<br>") + "<br>";
 }
@@ -464,15 +578,16 @@ function frame(now) {
       if (e.kind === "tactic") shouts.push({ r: e.r, name: e.name, age: 0, row: shouts.filter((s) => s.r === e.r && s.age < 0.5).length });
       else if (e.kind === "engage") {
         if (e.r.morale <= 0) continue;
-        if (mode === "live" && $("auto").checked && e.r.side === 0) pause(true, `PAUZA: ${e.r.creature.many} ${e.r.name} w walce`);
+        if (mode === "live" && $("auto").checked && mine(e.r)) pause(true, `PAUZA: ${e.r.creature.many} ${e.r.name} w walce`);
       } else if (loud) sounds.play(e.r.unit, e.kind);
     }
     for (const s of shouts) s.age += dt;
   }
   shouts = shouts.filter((s) => s.age < 2.5);
   // the chosen one has fallen: the next
-  if (mode === "live" && !chosen() && alive(0).length) picked = alive(0)[0];
-  if (mode === "hexes") view.paintHexes(battle.marks(chosen(), seat ? seat.hex : -1));
+  if (mode === "live" && !chosen()) picked = battle.regiments.find((r) => mine(r) && r.soldiers.length && !r.routing) || null;
+  for (const k in ACTS) $(ACTS[k]).className = action === k ? "on" : "";
+  if (mode === "hexes") view.paintHexes(battle.marks(chosen(), shownPlan && shownPlan.act !== "no" && shownPlan.act !== "turn" ? shownPlan.hex : -1, shownPlan && shownPlan.seats));
   view.draw();
   const g = layer(view, $("marks"));
   drawReach(g);
@@ -480,9 +595,10 @@ function frame(now) {
   drawShots(g);
   for (const r of battle.regiments) if (r.soldiers.length) {
     const prey = mode !== "live" ? battle.current === r && battle.phase === "move" && battle.target : r.state === "march" && r.prey;
-    if (prey && prey.soldiers.length) drawAim(g, r, prey); else if (!r.side) drawRoute(view, g, map, r);
+    if (prey && prey.soldiers.length) drawAim(g, r, prey); else if (mine(r)) drawRoute(view, g, map, r);
   }
   drawShields(g);
+  if (mode === "hexes") drawPlan(g);
   tip();
   sounds.steps(battle.regiments, !paused && loud);
   slowest = Math.max(slowest, performance.now() - t0); count++;

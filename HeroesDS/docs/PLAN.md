@@ -54,9 +54,12 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   2 flanki, 1 tył), plansza 10×7 wycięta z mapy. Ruch 3 (trudny teren, las i stromizna +1), wejście przed
   front wroga zatrzymuje; szarża od 2 heksów; kusze 5, topory 2 heksy (z góry +1/+2); las osłania od
   pocisków; uderzony pułk obraca się do napastnika. Równowaga nieustawiona: ocenia Maniek.
+- **Maniek wybrał heksy (15.12): „heksy najlepsze”.** Sterowanie: mysz w części heksa wybiera zwrot po ruchu
+  albo stronę ataku, klik we własny heks obraca za darmo; Ruch/Atak/Strzał (R/A/S), Auto (T), kursory
+  własne (SVG). Każdą stroną dowodzi gracz, komputer albo „komputer, broni się” (we wszystkich trybach).
 - **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem
   porównać walkę w turach i z aktywną pauzą.
-- **Następny krok (wersja swobodna): Maniek gra w trzech trybach (na żywo, tury, heksy) i wybiera; potem równowaga.** Pomysł na później: zmęczenie. Wersja z siatką: bitwa na heksach
+- **Następny krok (wersja swobodna): heksy dalej: uwagi Mańka po grze, równowaga (30:30 blisko remisu, 30:40 wygrywają orkowie).** Pomysł na później: zmęczenie. Wersja z siatką: bitwa na heksach
   w HTML na tym terenie — `combat/*.lua` przez fengari (W.fight
   by_hand w korutynie: yield begin/ask/events/over), pole `battlefields/river.lua`,
   jednostki i dźwięki z `html/data/units`, ruch jak CombatDirector (prewalk/walk/postwalk).

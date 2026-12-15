@@ -15,6 +15,7 @@ class TurnBattle extends Battle {
   constructor(nav, even, tactics, morale) {
     super(nav, even, tactics, morale);
     this.round = 0; this.queue = []; this.current = null; this.phase = "start"; this.target = null; this.pause = 0;
+    this.computer = [false, true];                // the sides it gives orders to
   }
 
   foes(r) {
@@ -76,7 +77,7 @@ class TurnBattle extends Battle {
     if (!r.hit) this.cheer(r, 12);
     r.hit = false;
     this.reachable = this.field(this.current);
-    this.phase = "order"; this.pause = this.current.side ? 0.5 : 0;
+    this.phase = "order"; this.pause = 0.5;
   }
 
   // Orders, for the current regiment only; false when not possible now.
@@ -122,6 +123,7 @@ class TurnBattle extends Battle {
     this.begin("strike");
     for (const a of r.soldiers) a.blows = BLOWS;
     for (const a of q.soldiers) a.blows = q.answered ? 0 : BLOWS;
+    if (!q.answered) this.events.push({ kind: "tactic", r: q, name: "answer" });
     q.answered = true;
     for (const p of [r, q]) { for (const a of p.soldiers) a.rest = Math.random() * 0.7; }
     this.engage(r, q); this.engage(q, r);
@@ -151,7 +153,7 @@ class TurnBattle extends Battle {
     this.time += dt;
     if (this.phase === "start") this.next();
     else if (this.phase === "order") {
-      if (r.side && (this.pause -= dt) < 0) this.think(r);
+      if (this.computer[r.side] && (this.pause -= dt) < 0) this.think(r);
     } else if (this.phase === "move") {
       const far = REACH * r.look.size, late = this.time > far / r.speed * 2.5 + 4;
       if (q && this.near(r, q) < ENGAGE && (r.state === "march" || r.state === "form")) this.clash();

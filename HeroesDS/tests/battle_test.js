@@ -200,6 +200,21 @@ function hexes(army, closed = () => false, height = null) {
   assert(b.fallen.length > 0, "nobody fell");
   assert.strictEqual(b.shots.look(o, c), null, "shoots with a foe beside");
 }
+{ // the front chosen: in place, after a march, kept in defence; a bowman sent to strike
+  const b = hexes([[0, "pikeman", 2, 3, 0], [1, "orc", 8, 3, 3], [0, "crossbowman", 6, 3, 0], [1, "orc", 8, 5, 3]]), [p, o, c] = b.regiments;
+  b.regiments[1].alone = b.regiments[3].alone = false;
+  p.alone = c.alone = false;
+  const until = (r) => { for (let k = 0; k < 60 * 60 && !(b.phase === "order" && b.current === r); k++) b.update(1 / 60); assert.strictEqual(b.current, r); };
+  assert(b.rotate(p, 4) && b.phase === "order" && p.dir === 4);
+  const to = b.board.next(p.hex, 1);
+  assert(b.march(p, ...b.board.centre(to), 2));
+  until(c);
+  assert(p.hex === to && p.dir === 2, "front after a march");
+  assert(b.attack(c, o, undefined, "melee"));
+  assert.notStrictEqual(b.phase, "shoot");
+  until(p);
+  assert(b.defend(p) && p.dir === 2, "front in defence");
+}
 { // further from a hill
   const b = hexes([[0, "crossbowman", 1, 3, 0], [1, "orc", 8, 3, 3]]), [c, o] = b.regiments, h = b.board.height;
   assert.strictEqual(b.shots.look(c, o), "far");

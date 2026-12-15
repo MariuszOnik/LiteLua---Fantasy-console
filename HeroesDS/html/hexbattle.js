@@ -189,32 +189,36 @@ class HexBattle extends TurnBattle {
     r.steps = field.get(hex).steps; r.hex = hex;
     r.follow(points);
   }
-  march(r, x, z) {
+  // dir: the side to look at there; without one, at the nearest foe
+  march(r, x, z, dir = null) {
     const i = this.board.at(x, z);
     if (this.phase !== "order" || r !== this.current || i < 0 || i === r.hex || !this.reachable.has(i)) return false;
     this.go(r, i, this.reachable);
+    this.heading = dir;
     this.begin("move");
     return true;
   }
-  // seat: the hex to strike from; without one the best
-  attack(r, prey, seat) {
+  // in place, free, as often as one likes
+  rotate(r, dir) {
+    if (this.phase !== "order" || r !== this.current) return false;
+    if (dir !== r.dir) this.turn(r, dir);
+    return true;
+  }
+  // seat: the hex to strike from; without one the best.
+  // how: "melee" or "shoot", or what suits the regiment
+  attack(r, prey, seat, how) {
     if (this.phase !== "order" || r !== this.current) return false;
     const seats = this.seats(r, prey), from = (seats.find((s) => s.hex === seat) || seats[0] || {}).hex;
-    const shoot = this.shots.look(r, prey) === "ready";
-    if (shoot && (r.creature.shy || from === undefined)) {
-      this.target = prey;
-      for (const a of r.soldiers) { a.blows = BLOWS; a.rest = Math.random() * 0.8; }
-      this.begin("shoot");
-      return true;
-    }
-    if (from === undefined) return this.approach(r, [prey]);
+    if (how === "shoot") return this.throws(r, prey);
+    if (how !== "melee" && (r.creature.shy || from === undefined) && this.throws(r, prey)) return true;
+    if (from === undefined) return how !== "melee" && this.approach(r, [prey]);
     this.target = prey;
     if (from === r.hex) { r.steps = 0; this.meet(); return true; }
     this.go(r, from, this.reachable);
     this.begin("move");
     return true;
   }
-  throws(r, prey) {                               // who could strike, but would rather not
+  throws(r, prey) {
     if (this.shots.look(r, prey) !== "ready") return false;
     this.target = prey;
     for (const a of r.soldiers) { a.blows = BLOWS; a.rest = Math.random() * 0.8; }
@@ -232,12 +236,13 @@ class HexBattle extends TurnBattle {
     }
     if (!best || best.i === r.hex) return false;
     this.go(r, best.i, this.reachable);
+    this.heading = null;
     this.begin("move");
     return true;
   }
   defend(r) {
     if (this.phase !== "order" || r !== this.current) return false;
-    this.watch(r);
+    if (this.computer[r.side]) this.watch(r);                   // the player's keep the front they were given
     return super.defend(r);
   }
 
@@ -280,7 +285,7 @@ class HexBattle extends TurnBattle {
     if (this.phase === "move") {
       if (r.state === "march" && this.time < 25) return;
       if (q && q.soldiers.length) { this.meet(); return; }
-      if (!this.turned) { this.turned = true; this.watch(r); return; }
+      if (!this.turned) { this.turned = true; if (this.heading === null) this.watch(r); else this.turn(r, this.heading); return; }
       if (r.state === "stand" || this.time > 28) { this.turned = false; this.next(); }
       return;
     }
@@ -315,8 +320,9 @@ class HexBattle extends TurnBattle {
   }
 
   // what to paint on the hexes: HexBoard.kinds with a mark in the upper half of each byte.
-  // 1 in reach, 2 to strike, 3 to shoot at, 4 the one whose turn it is, 5 the seat
-  marks(r, seat) {
+  // 1 in reach, 2 to strike, 3 to shoot at, 4 the one whose turn it is, 5 the hex chosen,
+  // 6 others to strike from
+  marks(r, chosen = -1, seats = null) {
     const out = this.board.kinds.slice(), mark = (i, m) => { out[i] = (out[i] & 15) | m << 4; };
     if (this.current && this.current.soldiers.length) mark(this.current.hex, 4);
     if (!r) return out;
@@ -324,7 +330,8 @@ class HexBattle extends TurnBattle {
     for (const q of this.foes(r)) if (!q.routing) {
       if (this.shots.look(r, q) === "ready") mark(q.hex, 3); else if (this.seats(r, q).length) mark(q.hex, 2);
     }
-    if (seat !== undefined && seat >= 0) mark(seat, 5);
+    for (const s of seats || []) mark(s.hex, 6);
+    if (chosen >= 0) mark(chosen, 5);
     return out;
   }
 }

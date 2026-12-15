@@ -26,3 +26,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 #bar button { width: auto; } #order { min-width: 250px; }
 #tip { position: absolute; display: none; pointer-events: none; background: #ead9b0f0; border: 2px solid #6b4a26; border-radius: 3px;
        padding: 4px 8px; font-size: 13px; white-space: nowrap; }
+#acts { display: flex; gap: 4px; padding-right: 8px; border-right: 1px solid #b89a6a; }
+.who label { flex: 1; min-width: 0; }
+select { font: 13px Georgia, serif; width: 100%; background: #f5e8c8; border: 1px solid #6b4a26; }
