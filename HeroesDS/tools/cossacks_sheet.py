@@ -4,6 +4,7 @@ From the player's own copy of the game; write the output outside the repository.
   python -X utf8 HeroesDS/tools/cossacks_sheet.py <game> list [regex]              names and sizes
   python -X utf8 HeroesDS/tools/cossacks_sheet.py <game> sheet TREES.GP out.png [first count columns]
   python -X utf8 HeroesDS/tools/cossacks_sheet.py <game> get TREELIST.LST out.txt
+  python -X utf8 HeroesDS/tools/cossacks_sheet.py <game> buildings <folder> [regex]   finished ones, cut out, as PNGs
 """
 import os
 import re
@@ -14,6 +15,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_web_cossacks  # noqa: E402
 from make_web_cossacks import EDGE, Pictures, archive  # noqa: E402
 
 
@@ -41,14 +43,43 @@ def sheet(files, name, out, first=0, count=100, columns=10):
           f"its corner at ({box[0] - EDGE}, {box[1] - EDGE}) of the picture")
 
 
+def buildings(files, folder, want):
+    """the whole of each building: the pictures of its #STANDLO laid on one another"""
+    make_web_cossacks.EDGE = 400                 # they are bigger than soldiers
+    palette = np.frombuffer(files["AGEW_1.PAL"], np.uint8)[:768].reshape(256, 3)
+    os.makedirs(folder, exist_ok=True)
+    done = 0
+    for name in sorted(files):
+        text = files[name].decode("latin1") if name.endswith(".MD") and "/" not in name else ""
+        stand = re.search(r"^#STANDLO\s+\d+\s+\d+\s+([\d ]+)", text, re.M)
+        if not re.search(r"^BUILDING", text, re.M) or not stand or not re.search(want, name[:-3], re.I):
+            continue
+        books, pairs = dict(re.findall(r"^USERLC\s+(\d+)\s+(\S+)", text, re.M)), list(map(int, stand[1].split()))
+        image = Image.new("RGBA", (256 + 800,) * 2)
+        try:
+            for book, i in zip(pairs[::2], pairs[1::2]):
+                body, shade = Pictures(files[books[str(book)].upper() + ".GP"]).picture(i, palette, palette[:4])
+                for a in (shade, body):
+                    image.alpha_composite(Image.fromarray(a))
+        except (KeyError, ValueError, IndexError, struct.error) as e:
+            print(f"{name}: {e!r}")
+            continue
+        if image.getbbox():
+            image.crop(image.getbbox()).save(os.path.join(folder, name[:-3].lower() + ".png"))
+            done += 1
+    print(done, "buildings")
+
+
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("list", "sheet", "get") or (argv[1] != "list" and len(argv) < 4):
+    if len(argv) < 2 or argv[1] not in ("list", "sheet", "get", "buildings") or len(argv) < {"list": 2, "buildings": 3}.get(argv[1], 4):
         raise SystemExit(__doc__)
     files = archive(os.path.join(argv[0], "ALL.GSC"))
     if argv[1] == "list":
         for n in sorted(files):
             if len(argv) < 3 or re.search(argv[2], n, re.I):
                 print(len(files[n]), n)
+    elif argv[1] == "buildings":
+        buildings(files, argv[2], argv[3] if len(argv) > 3 else "")
     elif argv[1] == "get":
         with open(argv[3], "wb") as f:
             f.write(files[argv[2].upper()])

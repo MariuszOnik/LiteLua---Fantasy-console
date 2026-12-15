@@ -8,7 +8,8 @@ Maniek (15.12), po obejrzeniu pułków na heksach („wygląda obłędnie fajnie
 z Kozaków w warstwie z państwami**, czyli mapy strategicznej (prowincje, państwa, armie). Pomysły, które padły:
 1. pułki z Kozaków w prawdziwej bitwie: flanka, tył, kierunek ataku, szarża, morale;
 2. oba tryby: heksy oraz ruch swobodny z zasięgiem (bez heksów);
-3. drzewa z Kozaków, bo są w skali do żołnierzy.
+3. drzewa z Kozaków, bo są w skali do żołnierzy;
+4. **budynki nacji jako stolice i miasta na mapie strategicznej** (Maniek: „świetnie by się nadawało”).
 
 Od czego zacząć na mapie, ustalić z Mańkiem. Najpierw mały prototyp do oceny; wygląd ocenia on.
 
@@ -16,7 +17,7 @@ Od czego zacząć na mapie, ustalić z Mańkiem. Najpierw mały prototyp do ocen
 - `html/kozacy.html` — próba: 6 pułków na heksach, marsz, obrót, salwa z dymem, cios, werbel. Bez zasad.
 - `tools/make_web_cossacks.py "<gra>" [regex]` — 6 jednostek × 4 mundury i dźwięki → `html/data/units/koz_*`.
   Nowa jednostka: wpis w `UNITS` (plik `.MD` i animacje), mundur: wpis w `COLOURS`.
-- `tools/cossacks_sheet.py "<gra>" list|sheet|get` — spis archiwum, obrazki `.GP` na jednym arkuszu, plik bez zmian.
+- `tools/cossacks_sheet.py "<gra>" list|sheet|get|buildings` — spis archiwum, obrazki `.GP` na jednym arkuszu, plik bez zmian.
   Wynik zapisywać poza repo.
 - `html/army.js`: `loadUnit` rozumie `scale` (sprajt 2× mniejszy niż w Heroes IV) i `round` (16 kierunków:
   9 narysowanych, reszta w lustrze; `roundWay`). Uruchamiać pythona z `-X utf8`.
@@ -35,8 +36,8 @@ Od czego zacząć na mapie, ustalić z Mańkiem. Najpierw mały prototyp do ocen
 | **Drzewa i zarośla** | `TREES.GP`, `TREELIST.LST` | 100 obrazków z cieniem: brzozy, dęby, sosny, świerki, suche, krzaki, pnie, palmy, trzciny |
 | Kamienie, złoża | `STONES.GP`, `STONLIST.LST` | 16 kamieni, 3 złoża |
 | **Tekstury ziemi** | `TILES3.BMP` | 256 × 2368, kafle 64 × 64, 148 sztuk: trawy, piach, skała, bruk, śnieg, woda |
-| **Budynki nacji** | `<NACJA>_BLD.BMP` | obrazki budynków jeden pod drugim, 239 × 3060; obejrzana tylko Ukraina: ratusz, chata, młyn, kopalnie, cerkiew, koszary, brama. Mają ciemne tło i ramkę. Mogą być miastami na mapie państw |
-| Budynki w grze | `.GP` wskazane w `.MD` | nieobejrzane; na mapę lepsze niż `_BLD`, bo powinny być bez tła |
+| **Budynki** | `*.MD` z linią `BUILDING` + `*.GP` | **220 gotowych, wyciętych, z cieniem** (patrz niżej) |
+| Ikony budynków | `<NACJA>_BLD.BMP` | 239 × 3060, jeden pod drugim, z brązowym tłem i ramką; do okien i menu |
 | Nacje | `<NACJA>.NDS`, `NATIONS.LST` | tekst: jednostki i budynki nacji, koszty, ulepszenia (nazwy po rosyjsku łacinką) |
 | Dym i ogień | `SMOKE1_1.GP`…, `DFIRE1_1.GP`, `OGON.GP` | obejrzany `SMOKE1_1`: 20 z 21 klatek, pierwsza ma nieznany rodzaj 63 |
 | Kawałki terenu | `TERRAIN/PIECES/*.SMP, .LNK, .LST, .TERR` | generator map; **format nieodczytany** |
@@ -45,6 +46,40 @@ Od czego zacząć na mapie, ustalić z Mańkiem. Najpierw mały prototyp do ocen
 
 **Skala** (piksele gry): piechur ok. 50, jeździec z koniem ok. 60, drzewo 75–125, więc drzewo ma 1,5–2,5 człowieka.
 Sprajty pułków rysujemy ×2 × wielkość; drzewa muszą dostać ten sam mnożnik. Drzewa z Heroes IV mają inną skalę.
+
+## Budynki na mapę państw
+`tools/cossacks_sheet.py "<gra>" buildings <folder> [regex]` zapisuje gotowe budynki jako przezroczyste PNG (200–500 px;
+na mapę trzeba je zmniejszyć). Nazwa = rodzaj + nacja:
+Budynki nacji w kolejności z `<NACJA>.NDS`: pierwszy to ratusz (u każdej inny: dobry na **stolicę**), drugi dom (wieś), dalej
+zwykle młyn, skład, kopalnie, kuźnia, stajnia, świątynia, akademia, dyplomacja, koszary XVII i XVIII w. (często
+zamek: dobre na miasto albo twierdzę), artyleria, rynek, mury, wieża, port. Nazwa z `.NDS` = linia `NAME` w pliku `.MD`.
+
+| Nacja | Pliki |
+|---|---|
+| Austria | cau, dau, mel, skl1, sha, shafe, shaug, kuzau, konau, hraau, akaau, dipau, ka1au, ka2au, artau, rinn, tow, pore, most, kotel, urta, bgauz, bgauz2 |
+| Bawaria | ceba, doba, mel, skl1, sha, shafe, shaug, kuzba, konba, hraba, akaba, dipba, ka1ba, ka2ba, artba, rinn, tow, pore, bgauz, bgauz2 |
+| Dania | ceda, doda, mel, skl1, sha, shafe, shaug, kuzda, konda, hrada, akada, dipda, ka1da, ka2da, artda, rinn, tow, pore, bgauz, bgauz2 |
+| Anglia | ceb, dob, mel, skl1, sha, shafe, shaug, kuzbr, konbr, hrabr, akabr, dipbr, kazbr, ka2br, artbr, rinn, tow, pore, bgauz, bgauz2 |
+| Francja | cef2, dof2, mel, skl1, sha, shafe, shaug, kuzfr, konfr, notrdam, akafr, dipfr, kazfr, ka2fr, artfr, rinn, tow, pore, bgauz, bgauz2 |
+| Prusy | evr, dpr, mel, skl1, sha, shafe, shaug, kuzge, konge, hrage, akage, dipge, ka1ge, ka2ge, artge, rinn, tow, pore, bgauz, bgauz2 |
+| Holandia | ceh, eud, mel, skl1, sha, shafe, shaug, kuzho, konho, hraho, akaho, dipho, ka1ho, ka2ho, artho, rinn, tow, pore, bgauz, bgauz2 |
+| Piemont | cep, dop, mel, skl2, sha, shafe, shaug, kuzpi, konpi, hrapi, akapi, dippi, kaive, ka2pi, artpi, rins, tow, pore, bgauz, bgauz2 |
+| Polska | cpl, dpl, mel, skl3, sha, shafe, shaug, kuzpl, konpl, hrapl, akapl, dippl, ka1pl, ka2pl, artpl, rinn, tow, pore, bgauz, bgauz2 |
+| Portugalia | cpo, dpo, mel, skl2, sha, shafe, shaug, kuzpo, konpo, hrapo, akapo, dippo, ka1po, ka2po, artpo, rins, tow, porpo, bgauz, bgauz2 |
+| Rosja | rus, rud, meln2, skl3, sha, shafe, shaug, kuzru, kon, hra, akar, dipr, rst, ka2ru, artru, rinr, to2, porr, bgauz, bgauz2 |
+| Saksonia | ces, dos, mel, skl1, sha, shafe, shaug, kuzsa, konsa, hrasa, akasa, dipsa, ka1sa, ka2sa, artsa, rinn, tow, pore, bgauz, bgauz2 |
+| Hiszpania | cei, doi, mel, skl2, sha, shafe, shaug, kuzsp, konsp, hrasp, akasp, dipsp, ka1sp, ka2sp, artsp, rins, tow, pore, bgauz, bgauz2 |
+| Szwecja | csw, dsw, mel, skl1, sha, shafe, shaug, kuzsv, konsv, hrasv, akasv, dipsv, ka1sv, ka2sv, artsv, rinn, tow, pore, bgauz, bgauz2 |
+| Szwajcaria | swzcen, swzdom, mel, skl1, sha, shafe, shaug, swzkuz, swzkon, swzhra, swzaka, swzdip, swzk17, swzk18, swzart, rinn, tow, pore, bgauz, bgauz2 |
+| Turcja | cet, dot, rit, skl4, sha, shafe, shaug, kut, met, mit, dipt, bat, kot, adet, to3, portuk, mt, bgauz, bgauz2 |
+| Algier | cal, dal, rit, skl4, sha, shafe, shaug, kut, met, mit, dipt, bat, kot, adet, to3, portuk, mt, bgauz, bgauz2 |
+| Ukraina | cur, ukd, meln2, skl3, sha, shafe, shaug, kuzu, konu, ceru, akau, dipu, rinr, uks, artu, poru, bgauz, bgauz2 |
+| Wenecja | cev, dov, mel, skl2, sha, shafe, shaug, kuzve, konve, hrave, akave, dipve, ka1ve, ka2ve, artve, rins, tow, pore, bgauz, bgauz2 |
+| Węgry | vngcen, vngdom, mel, skl1, sha, shafe, shaug, vngkuz, vngkon, vnghra, vngaka, vngdip, vngk17, vngk18, vngart, rinn, tow, pore, most, kotel, urta, bgauz, bgauz2 |
+
+- `#BUILDLO_0…` to etapy budowy, drugi plik (`…DEZ`) to niszczenie. Rysunek z jednej strony, jak budynki Heroes IV.
+- Nie czyta się 14 drobiazgów (studnie, skrzynie, namioty: rodzaje kawałków 38 i 39).
+- Czerwono-różowe paski na murach to barwa gracza (rodzaj 1): da się nią pokazać, czyje jest miasto.
 
 ## Formaty
 Pełny opis GSC i GP w nagłówku `tools/make_web_cossacks.py`. Na co uważać:
