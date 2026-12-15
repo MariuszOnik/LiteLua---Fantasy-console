@@ -6,6 +6,7 @@
 
 local num = require("combat.num")
 local grid = require("combat.grid")
+local hex = require("combat.hex")
 local stats = require("combat.stats")
 local f32 = num.f32
 local under, has = stats.under, stats.has
@@ -130,13 +131,22 @@ end
 -- and /4 from 40; others /2 from 40 cells; doubled when an obstacle or smoke is in the way,
 -- unless the shooter has No Obstacle Penalty (siege_machine). The distance is truncated to
 -- whole cells: d >= n <=> 4 d^2 >= 4 n^2 in doubled coordinates.
+-- On hexes (H18) a hex counts board.hex.CELLS cells (4: /2 from 5 hexes, /4 from 10) and the
+-- line runs from hex to hex.
 function damage.range_divisor(field, a, b)
-  local d4 = grid.dist4(a, b)
+  local d4
+  if field.hex then
+    d4 = require("combat.board").hex.dist4(a, b)
+  else
+    d4 = grid.dist4(a, b)
+  end
   local div
   if has(a, "long_range") then div = 1
   elseif has(a, "short_range") then div = d4 >= 6400 and 4 or (d4 >= 1600 and 2 or 1)
   else div = d4 >= 6400 and 2 or 1 end
-  if not has(a, "siege_machine") then
+  if field.hex then
+    if not has(a, "siege_machine") and field:obstructed(a.x, a.y, b.x, b.y) then div = div * 2 end
+  elseif not has(a, "siege_machine") then
     local ax, ay = grid.centre(a)
     local bx, by = grid.centre(b)
     if field:obstructed(ax, ay, bx, by)

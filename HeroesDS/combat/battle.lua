@@ -10,7 +10,7 @@
 
 local num = require("combat.num")
 local rng = require("combat.rng")
-local grid = require("combat.grid")
+local board = require("combat.board")
 local stats = require("combat.stats")
 local damage = require("combat.damage")
 local magic = require("combat.magic")
@@ -89,16 +89,18 @@ local DISABLING = { "blind", "stun", "terror", "confusion", "summon stinkbug", "
 ---------------------------------------------------------------------------------------------
 -- Setup
 
--- setup = { seed, field (grid.new_field(), optional),
+-- setup = { seed, field (grid.new_field() or hex.new_field(); optional, the H4 field),
 --           sides = { [0] = { stacks = { st, ... }, formation = 0 }, [1] = ... },
 --           spells (spells.lua, for abilities and casting),
 --           creatures (creatures.lua, for summons), sizes ({ [key] = footprint }) }
 -- Each st comes from stats.creature / stats.hero; st.slot (0..6) picks the deployment cell
--- (default: the order in the list); st.morale_bonus / st.luck add to the army's.
+-- (default: the order in the list); st.morale_bonus / st.luck add to the army's. On hexes
+-- (H18) a side's `cells` = { { x, y }, ... } may give the hex of each slot; setup.defender
+-- = the defending side (0 or 1), for the board's defender bonus.
 function battle.new(setup)
   local b = setmetatable({
     rng = rng.new(setup.seed or 0),
-    field = setup.field or grid.new_field(),
+    field = setup.field or board.square.new_field(),
     spells = setup.spells or {},
     creatures = setup.creatures,   -- creatures.lua, for summoned stacks
     sizes = setup.sizes,           -- footprints by creature key (combat_actor), when known
@@ -109,35 +111,25 @@ function battle.new(setup)
     experience = 0,
     finished = false, winner = nil,
   }, Battle)
+  b.board = board.of(b.field)
+  b.defender_side = setup.defender
   for side = 0, 1 do
     local s = setup.sides[side]
     local list = s.stacks
-    local table_ = battle.DEPLOYMENT[s.formation or 0][side]
     local by_slot = {}
+    -- hexes: the whole side at once, by the terrain (s.zone: its columns)
+    if b.board.deploy_side then b.board.deploy_side(b, list, side, s.zone, s.cells) end
     for k = 1, #list do
       local u = list[k]
       u.id = #b.units + 1
       u.side = side
       local slot = u.slot or (k - 1)
-      local cell = table_[math.min(slot, 6) + 1]
-      local tx, ty = cell[1] - (u.size - 1) // 2, cell[2] - (u.size - 1) // 2
-      local placed = false
-      for r = 0, 23 do
-        for dx = -r, r do
-          for dy = -r, r do
-            if not placed and math.max(math.abs(dx), math.abs(dy)) == r then
-              local x, y = tx + dx, ty + dy
-              if b.field:fits(x, y, u.size) and not grid.overlaps(b.units, x, y, u.size, nil) then
-                u.x, u.y = x, y
-                placed = true
-              end
-            end
-          end
-        end
-        if placed then break end
+      if not b.board.deploy_side then
+        local x, y = b.board.deploy(b, u, side, slot, s.formation or 0, battle.DEPLOYMENT, s.cells)
+        assert(x, "no room to deploy " .. tostring(u.name))
+        u.x, u.y = x, y
       end
-      assert(placed, "no room to deploy " .. tostring(u.name))
-      u.facing = side == 0 and "ne" or "sw"
+      u.facing = b.board.start_facing[side]
       u.moved = 0
       u.count_start = u.count
       u.permanently_lost = 0
@@ -145,7 +137,7 @@ function battle.new(setup)
       b.units[#b.units + 1] = u
       by_slot[slot] = u
     end
-    b:close_ranks(s.formation or 0, by_slot)
+    if not b.board.hex then b:close_ranks(s.formation or 0, by_slot) end
     -- morale from the army
     for k = 1, #list do
       local u = list[k]
@@ -169,8 +161,7 @@ function Battle:close_ranks(formation, by_slot)
     local dy = num.trunc(dyw / 16); dy = dy > 0 and 1 or (dy < 0 and -1 or 0)
     if dx == 0 and dy == 0 then return false end
     local steps = 0
-    while steps < limit and self.field:fits(m.x + dx, m.y + dy, m.size)
-        and not grid.overlaps(self.units, m.x + dx, m.y + dy, m.size, m.id) do
+    while steps < limit and self.board.free(self, m.x + dx, m.y + dy, m.size, m.id) do
       m.x, m.y = m.x + dx, m.y + dy
       steps = steps + 1
     end
@@ -431,7 +422,7 @@ function Battle:mover(u, budget)
   local walk = not flies and not under(u, "terrain walk")
   return {
     id = u.id, x = u.x, y = u.y, size = u.size,
-    budget = budget or self:move_budget(u),
+    budget = self.board.budget(budget or self:move_budget(u)),
     flies = flies, teleport = has(u, "teleport") and not u.bound_by,
     zoc = zoc, zoc_cost = f32(cells / 4),
     sand_cost = (walk and next(self.field.quicksand) ~= nil) and math.max(1, f32(cells / 2)) or nil,
@@ -439,14 +430,15 @@ function Battle:mover(u, budget)
   }
 end
 
--- Footprint positions u can reach (cost in cells) and the path tree, cached until something
+-- Footprint positions u can reach (cost in board units: cells, or quarters of a hex) and the
+-- path tree, cached until something
 -- happens on the field
 function Battle:reachable(u, budget)
   budget = budget or self:move_budget(u)
   local key = u.id .. "|" .. u.x .. "|" .. u.y .. "|" .. budget .. "|" .. self.version
   local c = self.reach_cache
   if c and c.key == key then return c.cost, c.parent end
-  local cost, parent = grid.reachable(self.field, self.units, self:mover(u, budget))
+  local cost, parent = self.board.reachable(self.field, self.units, self:mover(u, budget))
   self.reach_cache = { key = key, cost = cost, parent = parent }
   return cost, parent
 end
@@ -454,13 +446,14 @@ end
 function Battle:path(u, x, y)
   local m = self:mover(u)
   local cost, parent = self:reachable(u)
-  local goal = grid.key(x, y)
+  local B = self.board
+  local goal = B.key(x, y)
   if cost[goal] == nil then return nil end
   if m.teleport then return { { x, y } } end
-  if m.flies then return grid.flight(m, x, y) end   -- reachable() checked the landing
-  local out, k, start = {}, goal, grid.key(u.x, u.y)
+  if m.flies then return B.flight(m, x, y) end   -- reachable() checked the landing
+  local out, k, start = {}, goal, B.key(u.x, u.y)
   while k ~= start do
-    table.insert(out, 1, { grid.xy(k) })
+    table.insert(out, 1, { B.xy(k) })
     k = parent[k]
     if k == nil then return nil end
   end
@@ -474,7 +467,7 @@ local function cheapest(cost, ok)
   local n = 0
   for k, c in pairs(cost) do
     n = n + 1
-    if n & 63 == 0 then grid.tick() end
+    if n & 63 == 0 then board.square.tick() end
     if (best_cost == nil or c < best_cost or (c == best_cost and k < best)) and ok(k) then
       best, best_cost = k, c
     end
@@ -486,12 +479,13 @@ end
 -- turns), cut where this turn's movement ends
 function Battle:step_toward(u, gx, gy)
   local far = f32(self:move_budget(u) * 12)
-  local cost, parent = grid.reachable(self.field, self.units, self:mover(u, far))
-  local k, start = grid.key(gx, gy), grid.key(u.x, u.y)
+  local B = self.board
+  local cost, parent = B.reachable(self.field, self.units, self:mover(u, far))
+  local k, start = B.key(gx, gy), B.key(u.x, u.y)
   if cost[k] == nil or parent == nil then return nil end
   local today = self:reachable(u)
   while k ~= start do
-    if today[k] then return grid.xy(k) end
+    if today[k] then return B.xy(k) end
     k = parent[k]
     if k == nil then return nil end
   end
@@ -501,10 +495,10 @@ end
 function Battle:do_move(u, x, y)
   local p = self:path(u, x, y)
   if not p or #p == 0 then return false end
-  u.moved = f32(u.moved + (self:reachable(u)[grid.key(x, y)] or 0))
+  u.moved = f32(u.moved + self.board.cells(self:reachable(u)[self.board.key(x, y)] or 0))
   self:emit({ t = "move", stack = u.id, path = p, from = { u.x, u.y }, flying = has(u, "flying") })
   local prev = #p > 1 and p[#p - 1] or { u.x, u.y }
-  u.facing = grid.facing(x - prev[1], y - prev[2])
+  u.facing = self.board.step_facing(prev[1], prev[2], x, y)
   u.x, u.y = x, y
   self:release(u)
   return true
@@ -522,10 +516,9 @@ end
 
 function Battle:reach(u) return has(u, "long_weapon") and 1 or 0 end
 
-function battle.in_reach(x, y, s, b, reach)
-  return x <= b.x + b.size + reach and b.x <= x + s + reach
-     and y <= b.y + b.size + reach and b.y <= y + s + reach
-end
+-- (the H4 field; Battle:in_reach asks the battle's board)
+battle.in_reach = board.square.in_reach
+function Battle:in_reach(x, y, s, t, reach) return self.board.in_reach(x, y, s, t, reach) end
 
 local function total_health(u) return stats.total_health(u) end
 
@@ -545,7 +538,7 @@ function Battle:can_retaliate(t, a)
   return t.count > 0 and not self:disabled(t) and not has(a, "no_retaliation")
      and not (battle.hooks.fears and battle.hooks.fears(self, t, a))
      and (not t.retaliated or has(t, "unlimited_retaliation"))
-     and battle.in_reach(t.x, t.y, t.size, a, self:reach(t))
+     and self:in_reach(t.x, t.y, t.size, a, self:reach(t))
 end
 
 -- Blows per attack (exe 0x5f2160): Quickness 2, Cat Reflexes +1, Strikes / Shoots Twice +1;
@@ -639,6 +632,11 @@ function Battle:hit(a, b, ranged, secondary)
     on_quicksand = self.field:on_quicksand(a.x, a.y, a.size),
   })
   if ranged then dmg = math.max(1, dmg // damage.range_divisor(self.field, a, b)) end
+  -- terrain and facing (hexes, H18)
+  local mods = self.board.modifier(self, a, b, ranged)
+  if mods then
+    for i = 1, #mods do dmg = math.max(1, dmg * mods[i][2] // mods[i][3]) end
+  end
   local stoned = 0
   if not secondary and battle.hooks.stone_gaze then
     stoned = battle.hooks.stone_gaze(self, a, b)
@@ -650,12 +648,12 @@ function Battle:hit(a, b, ranged, secondary)
   dmg = math.min(dmg, before)
   local kind = ranged and "shoot" or "melee"
   if b.blocking then
-    self:emit({ t = kind, stack = a.id, target = b.id, damage = 0, killed = 0, left = b.count })
+    self:emit({ t = kind, stack = a.id, target = b.id, damage = 0, killed = 0, left = b.count, mods = mods })
     self:emit({ t = "blocked", stack = b.id })
     return 0
   end
   local killed = self:wound(b, dmg, a)
-  self:emit({ t = kind, stack = a.id, target = b.id, damage = dmg, killed = killed, left = b.count })
+  self:emit({ t = kind, stack = a.id, target = b.id, damage = dmg, killed = killed, left = b.count, mods = mods })
   if b.count <= 0 then
     self:emit({ t = "die", stack = b.id })
     b.bound_by = nil
@@ -773,24 +771,20 @@ function Battle:can_shoot(u)
     return false
   end
   for _, e in ipairs(self.units) do
-    if e.count > 0 and self:side_of(e) ~= self:side_of(u) and grid.adjacent(u, e) then return false end
+    if e.count > 0 and self:side_of(e) ~= self:side_of(u) and self.board.adjacent(u, e) then return false end
   end
   return true
 end
 
 -- Footprint positions reachable this turn from which u strikes t: { [key] = cost }
 function Battle:attack_positions(u, t)
-  local r, out = self:reach(u), {}
-  if battle.in_reach(u.x, u.y, u.size, t, r) then out[grid.key(u.x, u.y)] = 0 end
-  -- in_reach holds only in the box around t: t.x - size - r <= x <= t.x + t.size + r
+  local r, out, B = self:reach(u), {}, self.board
+  if self:in_reach(u.x, u.y, u.size, t, r) then out[B.key(u.x, u.y)] = 0 end
+  -- in_reach holds only around t (the H4 field: the box t.x - size - r .. t.x + t.size + r)
   local cost = self:reachable(u)
-  local N = grid.N
-  for x = math.max(0, t.x - u.size - r), math.min(N - 1, t.x + t.size + r) do
-    for y = math.max(0, t.y - u.size - r), math.min(N - 1, t.y + t.size + r) do
-      local k = grid.key(x, y)
-      local c = cost[k]
-      if c then out[k] = c end
-    end
+  for _, k in ipairs(B.around(u, t, r)) do
+    local c = cost[k]
+    if c then out[k] = c end
   end
   return out
 end
@@ -801,7 +795,7 @@ end
 local function fail(msg) return nil, msg end
 
 function Battle:act_move(u, x, y)
-  if self:reachable(u)[grid.key(x, y)] == nil then
+  if self:reachable(u)[self.board.key(x, y)] == nil then
     local nx, ny = self:step_toward(u, x, y)
     if not nx or (nx == u.x and ny == u.y) then return fail("out of reach") end
     x, y = nx, ny
@@ -814,9 +808,10 @@ end
 function Battle:act_melee(u, t, x, y)
   if not self:may_strike(u, t) then return fail("not a target") end
   local positions = self:attack_positions(u, t)
+  local B = self.board
   local pos
   if x then
-    pos = grid.key(x, y)
+    pos = B.key(x, y)
     if positions[pos] == nil then return fail("cannot strike from there") end
   else
     pos = cheapest(positions, function() return true end)
@@ -824,31 +819,34 @@ function Battle:act_melee(u, t, x, y)
   if pos == nil then
     -- out of reach this turn: head for the nearest place it can be struck from
     local far = f32(self:move_budget(u) * 12)
-    local cost = grid.reachable(self.field, self.units, self:mover(u, far))
+    local cost = B.reachable(self.field, self.units, self:mover(u, far))
     local r = self:reach(u)
     local best = cheapest(cost, function(k)
-      local px, py = grid.xy(k)
-      return battle.in_reach(px, py, u.size, t, r)
-          and (not has(u, "flying") or self.field:fits(px, py, u.size))
-          and not grid.overlaps(self.units, px, py, u.size, u.id)
+      local px, py = B.xy(k)
+      return self:in_reach(px, py, u.size, t, r) and B.free(self, px, py, u.size, u.id)
     end)
     if not best then return fail("no way to the target") end
-    return self:act_move(u, grid.xy(best))
+    return self:act_move(u, B.xy(best))
   end
   if under(u, "sanctuary") then magic.remove(self, u, "sanctuary") end   -- an attack begins
   local sx, sy = u.x, u.y
   local moved_cells = 0
-  local px, py = grid.xy(pos)
+  local px, py = B.xy(pos)
   if px ~= u.x or py ~= u.y then
-    moved_cells = self:reachable(u)[pos] or 0
+    moved_cells = B.cells(self:reachable(u)[pos] or 0)
     self:do_move(u, px, py)
   end
-  u.facing = grid.facing(grid.delta2(u, t))
+  u.facing = B.face(u, t)
   self:melee_exchange(u, t, moved_cells * 100 >= 4)
+  -- on hexes a stack that struck back turns to face its attacker (H18); one that could not
+  -- keeps its flank or rear open (unless the scenario turns everyone: B.TURN "always")
+  if B.hex and t.count > 0 and u.count > 0 and (t.retaliated or B.TURN == "always") then
+    t.facing = B.face(t, u)
+  end
   if under(u, "berserk") then u.effects.berserk = nil end   -- lasts until it has attacked
   -- Strike and Return: back to where it started
   if u.count > 0 and has(u, "strike_and_return") and (u.x ~= sx or u.y ~= sy)
-      and not grid.overlaps(self.units, sx, sy, u.size, u.id) then
+      and B.free(self, sx, sy, u.size, u.id) then
     self:emit({ t = "move", stack = u.id, path = { { sx, sy } }, from = { u.x, u.y }, flying = has(u, "flying") })
     u.x, u.y = sx, sy
   end
@@ -860,7 +858,7 @@ function Battle:act_shoot(u, t)
   if not self:may_strike(u, t) then return fail("not a target") end
   if not self:can_shoot(u) then return fail("cannot shoot") end
   if under(u, "sanctuary") then magic.remove(self, u, "sanctuary") end
-  u.facing = grid.facing(grid.delta2(u, t))
+  u.facing = self.board.face(u, t)
   -- a shooter shot at shoots back once a round, at once with the stack it has before the
   -- shot lands; only Ranged First Strike against one without it shoots first
   local shoots_back = t.count > 0 and not self:disabled(t) and not has(u, "no_retaliation")
@@ -964,7 +962,9 @@ function Battle:preview(cmd)
   if not u or not t then return nil end
   local ranged = cmd.type == "shoot"
   local moved = 0
-  if not ranged and cmd.x then moved = num.trunc(f32(u.moved + (self:reachable(u)[grid.key(cmd.x, cmd.y)] or 0))) end
+  if not ranged and cmd.x then
+    moved = num.trunc(f32(u.moved + self.board.cells(self:reachable(u)[self.board.key(cmd.x, cmd.y)] or 0)))
+  end
   local div = ranged and damage.range_divisor(self.field, u, t) or 1
   local lo, hi = damage.preview(u, t, { ranged = ranged, moved = moved }, div)
   local function kills(d)

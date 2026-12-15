@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>HeroesDS — HTML</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #34261a; color: #f0e0c0; font: 14px Georgia, serif; overflow: hidden; }
+  #map { position: absolute; inset: 0; cursor: grab; }
+  #panel { position: absolute; top: 8px; left: 8px; width: 260px; background: rgba(40,28,18,.88);
+           border: 1px solid #8a6a40; padding: 8px 10px; border-radius: 4px; }
+  #panel h2 { margin: 0 0 4px; font-size: 17px; }
+  #panel .dim { color: #b8a080; font-size: 12px; }
+  #status { position: absolute; bottom: 6px; left: 8px; font-size: 12px; color: #b8a080; }
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<div id="panel"><h2>HeroesDS</h2><div id="info" class="dim">Wczytywanie…</div></div>
+<div id="status">kółko: zoom · przeciągnij: przesuń · klik: powiat i prowincja · F: mgła · R: widok następnego państwa</div>
+<script src="luadata.js"></script>
+<script src="map3d.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

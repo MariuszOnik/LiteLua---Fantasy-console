@@ -4,6 +4,23 @@ Krótko, co zrobiliśmy danego dnia i co z tego wyszło. Szczegóły: `git log`,
 w `PLAN.md` („Gdzie skończyliśmy”), decyzje w `DECISIONS.md`, formaty w `FORMATS.md`.
 Nowy wpis na górze.
 
+## 2026-12-15 — Odzysk po awarii dysku + mapa w HTML
+
+- Dysk z repo padł; repo odtworzone z GitHuba (stan 03.11). Przepadły lokalne, niewypchnięte
+  commity z 01–02.11 (H16–H20f). Ich opisy: `_odzysk_2XI/UTRACONE_COMMITY.md` (poza gitem).
+- Z buildów na Odinie (Azahar/sdmc, `heroes3d-m3z-*`, `heroes3d-h20`) wyciągnięty romfs:
+  `world/world.lua`, `combat/hex.lua`, `combat/board.lua` i reszta `combat/` — sprawdzone
+  hashami gita (stan 02.11 14:51; poprawki h20b–f przepadły). Z luźnych obiektów gita:
+  `prop.v.pica`, `battlefields/river.lua`, mapy `.h4c`, `tests/test_world.py`.
+- Przepadły: nowy `3ds/source/main.c` (jest wersja z 01.11) i `battle.c/.h`, `ECONOMY.md`,
+  `DESIGN.md`, eksportery `make_battle3ds.py`, `make_pawns3ds.py`, `make_ui3ds.py`, `h4ui.py`,
+  `tests/world_test.lua` i testy hex. Build h20 działa w Azaharze — to wzór do odtworzenia.
+- `make_m3.py` (seed 77) daje pliki identyczne co do bajta z h20: generator map jest cały.
+- **`html/`**: mapa polityczna w przeglądarce z tych samych plików co 3DS (`map3d.bin`,
+  kafle HT01, `scenario.lua`, `style.lua`): kolory właścicieli, mgła, wybór powiatu
+  i prowincji. Dane w `html/data/` (romfs buildu) i `html/seed*/` (`make_m3.py --out`),
+  poza gitem; `?data=seed123` = inna mapa. Serwer: `python -m http.server` w `html/`.
+
 ## 2026-11-03 — Glyph test: bitwa C4 bez sprajtów (HTML/JS)
 
 - **`glyphtest/index.html`**: prototyp w przeglądarce, jak wyglądałaby bitwa narysowana

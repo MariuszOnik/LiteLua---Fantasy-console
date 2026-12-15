@@ -233,7 +233,14 @@ function ai.act(b)
     if ev then return ev end
   end
   -- toward the nearest enemy: the reachable place whose centre is nearest it
-  local nearest = best_by(enemies, function(v) return -grid.dist4(u, v) end)
+  local nearest = best_by(enemies, function(v) return -b.board.dist4(u, v) end)
+  if b.board.hex then
+    -- on hexes the way counts (rivers, bridges): set out for it as if to attack, along the
+    -- route (Battle:act_melee walks toward a place to strike from)
+    local ev = b:act({ type = "melee", target = nearest.id })
+    if ev then return ev end
+    return b:act({ type = "defend" })
+  end
   local best, bd
   local nx, ny = 2 * nearest.x + nearest.size, 2 * nearest.y + nearest.size
   local n = 0

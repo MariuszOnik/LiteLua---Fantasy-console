@@ -10,6 +10,7 @@
 
 local num = require("combat.num")
 local grid = require("combat.grid")
+local hex = require("combat.hex")
 local stats = require("combat.stats")
 local magic = require("combat.magic")
 local f32 = num.f32
@@ -30,32 +31,39 @@ end
 -- shot everything around the target
 function abilities.extra_targets(b, a, t, ranged)
   local list, out = others(b, a, t), {}
+  local adjacent, dist4 = b.board.adjacent, b.board.dist4
   if ranged then
     if not (has(a, "area_effect") or has(a, "large_area_effect")) then return out end
-    for _, u in ipairs(list) do if grid.adjacent(u, t) then out[#out + 1] = u end end
+    for _, u in ipairs(list) do if adjacent(u, t) then out[#out + 1] = u end end
     return out
   end
   if has(a, "hydra_strike") then
     for _, u in ipairs(list) do
-      if b:side_of(u) ~= b:side_of(a) and grid.adjacent(a, u) then out[#out + 1] = u end
+      if b:side_of(u) ~= b:side_of(a) and adjacent(a, u) then out[#out + 1] = u end
     end
     return out
   end
   if has(a, "3_headed_attack") then
     for _, u in ipairs(list) do
-      if b:side_of(u) ~= b:side_of(a) and grid.adjacent(a, u) and grid.adjacent(t, u) then
+      if b:side_of(u) ~= b:side_of(a) and adjacent(a, u) and adjacent(t, u) then
         out[#out + 1] = u
       end
     end
     table.sort(out, function(p, q)
-      local dp, dq = grid.dist4(p, t), grid.dist4(q, t)
+      local dp, dq = dist4(p, t), dist4(q, t)
       if dp ~= dq then return dp < dq end
       return p.id < q.id
     end)
     while #out > 2 do out[#out] = nil end
     return out
   end
-  if has(a, "breath_attack") or has(a, "arc_breath_attack") then
+  if (has(a, "breath_attack") or has(a, "arc_breath_attack")) and b.board.hex then
+    -- on hexes: the hex right behind the target, on the line from the attacker
+    local x, y = hex.step(t.x, t.y, hex.dir(a.x, a.y, t.x, t.y))
+    for _, u in ipairs(list) do
+      if not has(u, "fire_resistance") and u.x == x and u.y == y then out[#out + 1] = u end
+    end
+  elseif has(a, "breath_attack") or has(a, "arc_breath_attack") then
     -- the point size / 2 + 1.5 cells beyond the target's centre, on the line from the attacker
     local ax, ay = grid.centre(a)
     local tx, ty = grid.centre(t)

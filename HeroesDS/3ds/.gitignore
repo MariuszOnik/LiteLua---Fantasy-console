@@ -10,3 +10,12 @@ romfs/tiles/
 romfs/scenario.lua
 romfs/style.lua
 romfs/grain.bin
+romfs/table_wood.bin
+romfs/table_props.bin
+romfs/ui.bin
+romfs/pawn.bin
+romfs/pawn.lua
+romfs/world/
+romfs/combat/
+romfs/battlefields/
+romfs/rules/

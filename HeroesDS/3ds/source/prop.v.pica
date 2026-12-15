@@ -1,0 +1,42 @@
+; Table vertex shader (the table, the frame, things on the table): position * modelView *
+; projection, texcoord passed on, colour = (shade, shade, shade, fade) -- the light on
+; it, and how much of it shows over the background far away.
+
+; Uniforms
+.fvec projection[4], modelView[4]
+
+; Constants
+.constf myconst(0.0, 1.0, -1.0, 0.1)
+.alias  ones  myconst.yyyy
+
+; Outputs
+.out outpos position
+.out outtc0 texcoord0
+.out outclr color
+
+; Inputs: v0 = position (x, y, z), v1 = texcoord (u, v), v2 = (shade, fade)
+.alias inpos v0
+.alias intc  v1
+.alias inlit v2
+
+.proc main
+	mov r0.xyz, inpos
+	mov r0.w,   ones
+
+	dp4 r1.x, modelView[0], r0
+	dp4 r1.y, modelView[1], r0
+	dp4 r1.z, modelView[2], r0
+	dp4 r1.w, modelView[3], r0
+
+	dp4 outpos.x, projection[0], r1
+	dp4 outpos.y, projection[1], r1
+	dp4 outpos.z, projection[2], r1
+	dp4 outpos.w, projection[3], r1
+
+	mov outtc0, intc
+
+	mov r2.xyz, inlit.xxx
+	mov r2.w, inlit.y
+	mov outclr, r2
+	end
+.end
