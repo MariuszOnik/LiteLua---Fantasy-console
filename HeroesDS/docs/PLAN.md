@@ -87,7 +87,12 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   (`hidden`; wróg zna tylko `last`, znak „?”). Cios albo strzał z ukrycia (`trap`): ×1,5, −15 morale, bez odwetu. Kto
   wejdzie obok ukrytych, odkrywa ich i staje, a oni zachowują zasadzkę na swoją najbliższą turę. Latający
   i 4. poziom się nie kryją. Komputer gra tak samo: nie widzi ukrytych, szuka tam, gdzie zniknęli, sam też czeka w lesie.
-- **Dalej (Maniek)**: czary maga i dżina (bez bohatera); potem obrót kamery co 60° i 7 pułków na stronę; bohater.
+- **Obrót planszy co 60°** (Q / E, `turns`, `view.turn`), także z góry; sprajty mają 6 kierunków, więc pasują.
+  Budynki to obrazki z jednej strony: po obrocie stoją przodem do kamery.
+- **Drzewa, kłody i kamienie w lesie nie blokują** (`H4Map.soft`): przedtem na środku większości leśnych heksów stało
+  drzewo i pułk nie mógł wejść. Las tylko kosztuje (2 pkt, w ruchu swobodnym tempo ×0,8). Drzewa przed pułkiem są
+  półprzezroczyste (`fading`).
+- **Dalej (Maniek)**: czary maga i dżina (bez bohatera); potem 7 pułków na stronę; bohater.
 - **Odgłosy**: do wyboru jeden na oddział (domyślnie), każdy żołnierz albo bez. Gra nie ma pliku z ogólnym
   zgiełkiem bitwy (szukane po nazwach); są fanfary (początek, wygrana, przegrana) i 6 utworów (suwak).
 - **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem

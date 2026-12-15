@@ -27,6 +27,7 @@
     <label title="Pułk, któremu zabraknie ducha, ucieka"><input type="checkbox" id="morale" checked> morale</label></div>
   <label id="autoL"><input type="checkbox" id="auto" checked> pauza przy zetknięciu</label>
   <label>szybkość: ×<b id="fastV"></b> <input type="range" id="fast" min="1" max="4" value="1"></label>
+  <div class="two"><button id="turnL" title="Obróć planszę">⟲ obrót (Q)</button><button id="turnR" title="Obróć planszę">obrót (E) ⟳</button></div>
   <div class="two"><button id="above"></button><button id="helpB" title="Co znaczą słowa, znaki i liczby">Pomoc (H)</button></div>
   <details id="more"><summary>więcej</summary>
     <label id="evenL" title="Wyłączone: liczby z Heroes IV, pikinier to oddział 2. poziomu, ork 1."><input type="checkbox" id="even" checked> równi w walce</label>
@@ -215,25 +216,44 @@ function restartHexes() {
   }
 }
 
+// Where the camera stands to see the whole field, from the side it is at (turns): near in the
+// usual view, far with boost from above -- zoomed out as far as it goes, that is the view.
+let turns = 0;                                    // sixths of a turn round the field
+function frameHome() {
+  const [right, near] = view.sides(H4_YAW + turns * Math.PI / 3), on = (p, side) => p[0] * side[0] + p[1] * side[1];
+  let box;                                        // the field: left, right, far and near edge, world units
+  if (mode === "hexes") {
+    const all = [...board.kinds.keys()].filter((i) => board.kinds[i]).map((i) => board.centre(i)), half = board.grid.width / 2;
+    const ends = (side, more) => { const l = all.map((p) => on(p, side)); return [Math.min(...l) - more, Math.max(...l) + more]; };
+    box = [...ends(right, half * 1.1), ...ends(near, half * 1.25)];
+  } else {
+    const m = [0, 1].map((k) => (field.from[k] + field.to[k]) / 2);
+    box = [on(m, right) - 17, on(m, right) + 17, on(m, near) - 11, on(m, near) + 11];
+  }
+  const wide = (box[1] - box[0]) * PX, tall = (box[3] - box[2]) * PX, u = (box[0] + box[1]) / 2, v = (box[2] + box[3]) / 2;
+  const place = (u1, v1) => ({ x: right[0] * u1 + near[0] * v1, z: right[1] * u1 + near[1] * v1 });
+  // the panel takes its part on the right, the bar below
+  const scale = mode === "hexes" ? Math.min(1.2, Math.max(0.35, Math.min((view.w - 270) / wide, (view.h - 110) / (tall * 0.64)))) : 0.9, least = scale * 0.75;
+  const full = Math.min((view.w - 290) / wide, (view.h - 100) / tall) * view.dpr, px = view.dpr / PX / full;
+  home = { near: { ...place(u + (mode === "hexes" ? 125 / PX / scale : 0), v), scale }, far: { ...place(u + 132 * px, v + 32 * px), scale: least }, boost: full / least };
+  view.cam.min = least;
+}
+function turnBy(n) {
+  const c = view.cam, whole = above || Math.abs(c.scale / home.near.scale - 1) < 0.15;
+  turns += n;
+  frameHome();
+  if (above) c.scale = home.far.scale;            // boost makes up for it
+  if (whole) glide = { ...(above ? home.far : home.near) };
+}
+
 // the camera over the field, when that is another one
 function frameField() {
   const key = mode === "hexes" ? `${board.x0},${board.y0},${board.grid.width}` : "free";
   if (key === framed) return;
   framed = key;
-  const c = view.cam;
-  if (mode === "hexes") {
-    const a = board.centre(board.index(0, 3)), b = board.centre(board.index(9, 3)), wide = 10.5 * board.grid.width * PX;
-    c.scale = Math.min(1.2, Math.max(0.35, (view.w - 270) / wide));
-    const off = 125 / PX / c.scale / Math.SQRT2;      // left of the panel
-    c.x = (a[0] + b[0]) / 2 + off; c.z = (a[1] + b[1]) / 2 - off;
-  } else { c.x = (field.from[0] + field.to[0]) / 2; c.z = (field.from[1] + field.to[1]) / 2; c.scale = 0.9; }
-  // zoomed out as far as it goes, the whole field is seen from above (tactical)
-  const u = [field.from[0] + field.to[0], field.from[1] + field.to[1]], mid = mode === "hexes" ? board.centre(board.index(4, 3)) : [u[0] / 2, u[1] / 2];
-  const wide = (mode === "hexes" ? 10.8 * board.grid.width : 34) * PX, tall = (mode === "hexes" ? 6.7 * board.grid.width : 22) * PX;
-  const least = c.scale * 0.75, full = Math.min((view.w - 290) / wide, (view.h - 100) / tall) * view.dpr, px = view.dpr / PX / full / Math.SQRT2, right = 132 * px, down = 32 * px;
-  const half = mode === "hexes" ? board.grid.width / 2 / Math.SQRT2 : 0;
-  home = { near: { x: c.x, z: c.z, scale: c.scale }, far: { x: mid[0] + half + right + down, z: mid[1] - half - right + down, scale: least } };
-  c.min = least; view.boost = full / least; glide = null; above = false; view.top = 0;
+  frameHome();
+  Object.assign(view.cam, home.near);
+  view.boost = home.boost; glide = null; above = false; view.top = 0;
   view.clamp();
 }
 
@@ -244,7 +264,9 @@ function tactical(dt) {
   const c = view.cam, { near, far } = home, start = Math.max(far.scale * 1.08, near.scale * 0.93), on = c.scale < start;
   if (on && !above) glide = { ...far };           // going out: the whole field in its place
   above = on;
-  const k = 1 - Math.exp(-dt * 7);
+  const k = 1 - Math.exp(-dt * 7), to = turns * Math.PI / 3;
+  view.turn = Math.abs(to - view.turn) < 0.002 ? to : view.turn + (to - view.turn) * k;
+  view.boost += (home.boost - view.boost) * k;
   if (glide) {
     c.x += (glide.x - c.x) * k; c.z += (glide.z - c.z) * k; c.scale *= Math.pow(glide.scale / c.scale, k);
     if (Math.abs(c.scale / glide.scale - 1) < 0.004 && Math.hypot(c.x - glide.x, c.z - glide.z) < 0.05) glide = null;
@@ -303,7 +325,7 @@ function drawTokens(g) {
     if (!p) continue;
     const [x, y] = p, acts = r === now || (mode !== "live" && battle.current === r), colour = r.routing ? "#8a8578" : COLORS[r.side];
     // the way it looks
-    const t = Math.atan2((r.dx + r.dz) / Math.SQRT2, (r.dx - r.dz) / Math.SQRT2), tip = (a, d) => [x + Math.cos(t + a) * size * d, y + Math.sin(t + a) * size * d];
+    const t = Math.atan2((r.dx + r.dz) / Math.SQRT2, (r.dx - r.dz) / Math.SQRT2) + view.turn, tip = (a, d) => [x + Math.cos(t + a) * size * d, y + Math.sin(t + a) * size * d];
     g.lineWidth = 2; g.strokeStyle = acts ? "#ffd84a" : "#1c1208"; g.fillStyle = colour;
     g.beginPath(); g.moveTo(...tip(0, 1.42)); g.lineTo(...tip(0.42, 1)); g.lineTo(...tip(-0.42, 1)); g.closePath(); g.fill(); g.stroke();
     const face1 = face(r.kind);
@@ -443,7 +465,8 @@ function putTip(el, dx, dy) {
 let shownPlan = null;
 function tipHex() {
   const r = chosen(), el = $("tip"), w = (shownPlan = r && mouse ? plan(r, ...mouse) : null), out = [];
-  $("gl").style.cursor = !w ? "default" : w.act === "melee" ? SWORDS[w.dir] : w.act === "move" ? WALKS[w.dir] : w.act === "turn" ? TURNS[w.dir] : CURSORS[w.act];
+  const seen = w && w.dir !== undefined ? ((w.dir + turns) % 6 + 6) % 6 : 0;         // the way on the screen
+  $("gl").style.cursor = !w ? "default" : w.act === "melee" ? SWORDS[seen] : w.act === "move" ? WALKS[seen] : w.act === "turn" ? TURNS[seen] : CURSORS[w.act];
   const q = w && w.q && w.q.side !== r.side ? w.q : mouse ? regimentAt(...mouse) : null;
   if (q) {
     out.push(`<b>${q.creature.many} ${q.name}</b>: ${q.soldiers.length}`);
@@ -479,6 +502,8 @@ function tipHex() {
     if (burnt) out.push(burnt.creature.fireproof ? `${burnt.creature.many} ${burnt.name}: ogień ich nie rusza` : burnt.side === r.side ? `<b>uwaga: ogień sięgnie też twoich (${burnt.creature.many} ${burnt.name})</b>` : `<b>ogień sięgnie też: ${burnt.creature.many} ${burnt.name}</b>`);
   } else if (w && w.act === "move") {
     out.push(`ruch: ${w.cost} z ${r.creature.move ?? HEXES.move} pkt`);
+    if (board.kinds[w.hex] === HEX.forest && !r.creature.fly) out.push("las: wejście kosztuje 2 pkt");
+    if (board.kinds[w.hex] === HEX.forest && battle.mix.ambush === "ours" && !battle.hides(r, w.hex)) out.push(r.creature.fly ? "latający nie ukryją się w lesie" : "za wielcy, by się ukryć");
     if (battle.hides(r, w.hex)) out.push(battle.foesBeside(w.hex, r.side).some((f) => !f.hidden) ? "las, ale wróg obok nas widzi" : "<b>las: tu się ukryjemy</b>");
   }
   else if (w && w.act === "turn") out.push("obrót w miejscu (za darmo)");
@@ -545,6 +570,7 @@ function tip() {
 function controls() {
   const above1 = () => { glide = { ...(above ? home.near : home.far) }; };
   $("above").onclick = above1;
+  $("turnL").onclick = () => turnBy(-1); $("turnR").onclick = () => turnBy(1);
   const swap = () => { view.cam.ortho = !view.cam.ortho; labels(); };
   const solid = () => { view.show.solid = !view.show.solid; labels(); };
   view.control({ change() { glide = null; }, click, hover(e) { mouse = [e.offsetX, e.offsetY]; } });
@@ -595,7 +621,7 @@ function controls() {
       if (mode === "live" && own.length) picked = own[(own.indexOf(picked) + 1) % own.length];
     } else if (k === "h") help(); else if (k === "c") $("wait").onclick(); else if (k === "o") $("defend").onclick(); else if (k === "t") $("auto1").onclick();
     else if (mode === "hexes" && "ras".includes(k) && k) $(ACTS[{ r: "move", a: "melee", s: "shoot" }[k]]).onclick();
-    else if (k === "b") swap(); else if (k === "v") above1(); else if (k === "k") solid(); else if (k === "1") view.cam.scale = 1;
+    else if (k === "b") swap(); else if (k === "v") above1(); else if (k === "q") turnBy(-1); else if (k === "e") turnBy(1); else if (k === "k") solid(); else if (k === "1") view.cam.scale = 1;
   });
   window.addEventListener("resize", () => {
     view.resize();
@@ -605,6 +631,14 @@ function controls() {
   });
 }
 
+// trees that stand among the men of a regiment or before them are seen through
+function fading(things) {
+  const near = view.sides()[1], wide = mode === "hexes" ? board.grid.width * 0.5 : 2.5, on = battle.regiments.filter((r) => r.soldiers.length && !veiled(r)).map((r) => battle.centre(r));
+  for (const t of things) if (on.some(([x, z]) => {
+    const dx = t.at[0] - x, dz = t.at[2] - z, before = dx * near[0] + dz * near[1], aside = Math.abs(dx * near[1] - dz * near[0]);
+    return aside < wide + 0.3 && before > -wide * 0.6 && before < wide + 2.2;
+  })) t.fade = 0.4;
+}
 // everybody alive and dead; the dead lie under the others
 function sprites() {
   if (flat()) return [];
@@ -971,7 +1005,7 @@ function frame(now) {
   // browsers let sound in after the first click or key, wherever it was
   for (const e of ["pointerdown", "keydown"]) addEventListener(e, () => sounds.start(), { once: true, capture: true });
   restart();
-  view.extra = sprites;
+  view.extra = sprites; view.fading = fading;
   labels(); controls();
   document.title += " — " + mapName;
   requestAnimationFrame((t) => { last = shown = t; frame(t); });

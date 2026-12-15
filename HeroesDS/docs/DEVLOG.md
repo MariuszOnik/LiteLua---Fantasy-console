@@ -17,6 +17,7 @@ Nowy wpis na górze.
 - Odgłosy: jeden na oddział albo każdy żołnierz, do porównania.
 - Suwak wielkości heksa (pola H4 na heks), widok taktyczny z góry, wybór mapy, pierwsza bitwa w wąwozie Mańka.
 - Ukrycie w lesie i zasadzki, z komputerem, który też się kryje; wybór mapy w panelu bitwy.
+- Obrót planszy co 60°; przez las da się przejść (uwaga Mańka: drzewa blokowały heksy), drzewa przed pułkiem bledną.
 - Kronika ruchów, prognoza obrażeń i odwetu, pomoc (H). Orkowie komputera rzucają toporkami: wcześniej atak
   wręcz zawsze wygrywał w ocenie, bo chodzą dalej, niż rzucają.
 

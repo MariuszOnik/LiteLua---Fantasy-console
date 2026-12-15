@@ -55,6 +55,23 @@ class H4Map {
     }
   }
 
+  // what stands there but stops nobody: men walk between the trees; logs and the stones of a wood too
+  soft(i) {
+    if (!this.softs) {
+      this.softs = new Set(this.trees);
+      const near = (r, c) => { for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) if (this.trees.has(this.at.get((r + a) * 1000 + c + b))) return true; return false; };
+      for (const o of this.objects) {
+        if (o.type !== "decorative" || !(o.subtype === "log" || (o.subtype === "rock" && near(o.row, o.col)))) continue;
+        const p = this.pictures[o.name] || { rows: 1, cols: 1 };
+        for (let r = 0; r < p.rows; r++) for (let c = 0; c < p.cols; c++) {
+          const j = this.at.get((o.row + r) * 1000 + o.col + c);
+          if (j !== undefined && this.solid[j] === "#") this.softs.add(j);
+        }
+      }
+    }
+    return this.softs.has(i);
+  }
+
   corner(r, c) { return this.h.get(r * 1000 + c) || 0; }
 
   // brightness of a corner from the slope, as h4mapview.corner_light (sun from the right)

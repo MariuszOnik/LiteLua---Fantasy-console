@@ -98,8 +98,8 @@ const SPRITE_VS = `#version 300 es
   uniform mat4 vp; out vec2 vuv;
   void main() { vuv = uv; gl_Position = vp * vec4(pos, 1.0); vec4 d = vp * vec4(depthAt, 1.0); gl_Position.z = d.z / d.w * gl_Position.w; }`;
 const SPRITE_FS = `#version 300 es
-  precision highp float; in vec2 vuv; out vec4 color; uniform sampler2D pic;
-  void main() { color = texture(pic, vuv); if (color.a < 0.004) discard; }`;
+  precision highp float; in vec2 vuv; out vec4 color; uniform sampler2D pic; uniform float fade;
+  void main() { color = texture(pic, vuv) * fade; if (color.a < 0.004) discard; }`;
 
 const QUAD = [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]];
 
@@ -120,6 +120,7 @@ class TerrainView {
     const gl = (this.gl = canvas.getContext("webgl2", { antialias: true, alpha: false }));
     if (!gl) throw new Error("Ta przeglądarka nie ma WebGL2");
     this.cam = { x: 76, z: 76, scale: 1, yaw: H4_YAW, pitch: 38 * Math.PI / 180, ortho: true };
+    this.turn = 0;                                // radians the camera has gone round the field
     this.top = 0; this.boost = 1;                 // 0: the view as chosen .. 1: from straight above, so much larger
     this.show = { cells: false, solid: false, hexes: false };
     this.hexWidth = 128 / PX; this.hover = [-1, -1];
@@ -201,7 +202,7 @@ class TerrainView {
     this.map = map;
     this.buildGround();
     const n = map.size, data = new Uint8Array(n * n);
-    map.order.forEach(([r, c], i) => { data[r * n + c] = ".~#!".indexOf(map.solid[i]); });
+    map.order.forEach(([r, c], i) => { data[r * n + c] = map.soft(i) ? 0 : ".~#!".indexOf(map.solid[i]); });
     this.solidTex = this.bytes(this.solidTex, n, n, data);
     this.setHexWidth(this.hexWidth);
   }
@@ -274,13 +275,16 @@ class TerrainView {
 
   zoom() { return this.cam.scale * Math.pow(this.boost, this.top); }
 
+  // the camera's right and near sides on the ground, leaning aside left out
+  sides(yaw = H4_YAW + this.turn) { return [[Math.cos(yaw), -Math.sin(yaw)], [Math.sin(yaw), Math.cos(yaw)]]; }
+
   // scale 1 = one picture pixel on one screen pixel, in both views (at the camera's target)
   matrices() {
     const c = this.cam, W = this.canvas.width, H = this.canvas.height, scale = this.zoom();
     // on the way up the lens grows longer, from straight above there is no perspective: hills do not bend the hexes
     const flat = c.ortho || this.top >= 1, fov = this.FOV + (0.02 - this.FOV) * this.top;
     const own = c.ortho ? H4_PITCH : c.pitch;
-    const yaw = c.ortho ? H4_YAW : c.yaw + (H4_YAW - c.yaw) * this.top, p = own + (1.565 - own) * this.top;
+    const yaw = this.turn + (c.ortho ? H4_YAW : c.yaw + (H4_YAW - c.yaw) * this.top), p = own + (1.565 - own) * this.top;
     const dir = [Math.sin(yaw) * Math.cos(p), Math.sin(p), Math.cos(yaw) * Math.cos(p)];
     const dist = flat ? 400 : H / 2 / Math.tan(fov / 2) / (PX * scale);
     const ty = c.ortho ? 0 : this.map.heightAt(c.x, c.z) * UP;
@@ -322,7 +326,9 @@ class TerrainView {
       gl.uniform2i(u.hexSize, h.cols, h.rows); gl.uniform2i(u.hover, this.hover[0], this.hover[1]);
       gl.drawElements(gl.TRIANGLES, this.baseCount, gl.UNSIGNED_INT, 0);
     }
-    this.drawSprites((this.top > 0.5 ? [] : this.objectSprites()).concat(this.extra ? this.extra() : []));
+    const things = this.top > 0.5 ? [] : this.objectSprites();
+    if (this.fading) this.fading(things);
+    this.drawSprites(things.concat(this.extra ? this.extra() : []));
   }
 
   // a point moved d towards the camera
@@ -349,16 +355,16 @@ class TerrainView {
   // Sprites: { tex, at: the ground point [x, y, z], box: [x, y, w, h] picture pixels from that
   // point, uv: [u0, v0, u1, v1], shade, shadeBox, shadeUv: the same for the shadow, reach: how
   // far its footprint comes to the camera, cuts: the shadow's pieces a side,
-  // low: lies on the ground, so far behind it is drawn }.
+  // low: lies on the ground, so far behind it is drawn, fade: how much of it is seen, 1 all }.
   // Shadows are unrolled on the ground, pictures stand turned to the camera; each point of a
   // picture has the depth of an upright figure, so a hill hides only the legs of who is
   // behind its top.
   drawSprites(list) {
-    const gl = this.gl, m = this.map, verts = [], draws = [];
+    const gl = this.gl, m = this.map, verts = [], draws = [], [gr, gn] = this.sides();
     const flat = Math.hypot(this.back[0], this.back[2]) || 1, rise = 1 / Math.max(0.2, flat);
-    const add = (tex, from) => {
+    const add = (tex, from, fade = 1) => {
       const at = from / 8, n = (verts.length - from) / 8, last = draws[draws.length - 1];
-      if (last && last[0] === tex) last[2] += n; else draws.push([tex, at, n]);
+      if (last && last[0] === tex && last[3] === fade) last[2] += n; else draws.push([tex, at, n, fade]);
     };
     for (const s of list) {
       if (!s.shade) continue;
@@ -366,7 +372,7 @@ class TerrainView {
       const pts = [];
       for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
         const sx = (bx + bw * i / N) / 64, sy = (by + bh * j / N) / 32;
-        const x = s.at[0] + sy + sx, z = s.at[2] + sy - sx, y = m.heightAt(x, z) * UP;
+        const X = sx * Math.SQRT2, Z = sy * Math.SQRT2, x = s.at[0] + gr[0] * X + gn[0] * Z, z = s.at[2] + gr[1] * X + gn[1] * Z, y = m.heightAt(x, z) * UP;
         pts.push([x, y, z, u0 + (u1 - u0) * i / N, v0 + (v1 - v0) * j / N, ...this.pulled([x, y, z], 0.15)]);
       }
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) for (const [a, b] of QUAD) verts.push(...pts[(j + b) * (N + 1) + i + a]);
@@ -381,7 +387,7 @@ class TerrainView {
         const d = [s.at[0] + this.back[0] * r, s.at[1] + Math.max(0, ry) * rise, s.at[2] + this.back[2] * r];
         verts.push(...s.at.map((v, k) => v + this.right[k] * rx + this.up[k] * ry), i ? u1 : u0, j ? v1 : v0, ...this.pulled(d, 0.4));
       }
-      add(s.tex, from);
+      add(s.tex, from, s.fade);
     }
     if (!draws.length) return;
     if (!this.svao) { this.svao = gl.createVertexArray(); this.svbo = gl.createBuffer(); }
@@ -396,7 +402,8 @@ class TerrainView {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);      // premultiplied pictures
     gl.depthMask(false);
     gl.activeTexture(gl.TEXTURE0);
-    for (const [tex, at, n] of draws) {
+    for (const [tex, at, n, fade] of draws) {
+      gl.uniform1f(this.sprite.u.fade, fade);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.drawArrays(gl.TRIANGLES, at, n);
     }

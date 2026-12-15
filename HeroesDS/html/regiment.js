@@ -21,7 +21,7 @@ class NavGrid {
       const wx = (x + 0.5) / NAV, wz = (z + 0.5) / NAV;
       clear[z * n + x] = this.closed(wx, wz) ? 0 : 1e6;
       const i = map.cell(wx, wz);
-      if (i !== undefined) this.pace[z * n + x] = SLOW[map.cells[i * 3]] || 1;
+      if (i !== undefined) this.pace[z * n + x] = (SLOW[map.cells[i * 3]] || 1) * (map.soft(i) ? 0.8 : 1);
     }
     // distance to the nearest closed node: two sweeps
     const at = (x, z) => (x < 0 || z < 0 || x >= n || z >= n ? 0 : clear[z * n + x]);
@@ -37,7 +37,7 @@ class NavGrid {
   // is the point in a box (or off the map)?
   closed(x, z) {
     const m = this.map, i = m.cell(x, z), half = m.size / 2 - 0.3;
-    return i === undefined || m.solid[i] !== "." || Math.abs(x - z) > half || Math.abs(x + z - m.size) > half;
+    return i === undefined || (m.solid[i] !== "." && !m.soft(i)) || Math.abs(x - z) > half || Math.abs(x + z - m.size) > half;
   }
 
   node(x, z) {
@@ -139,7 +139,7 @@ class NavGrid {
       const cx = Math.floor(p.x), cz = Math.floor(p.z);
       for (let z = cz - 1; z <= cz + 1; z++) for (let x = cx - 1; x <= cx + 1; x++) {
         const i = this.map.at.get(z * 1000 + x);
-        if (i !== undefined && this.map.solid[i] === ".") continue;
+        if (i !== undefined && (this.map.solid[i] === "." || this.map.soft(i))) continue;
         const qx = Math.max(x, Math.min(x + 1, p.x)), qz = Math.max(z, Math.min(z + 1, p.z));
         const dx = p.x - qx, dz = p.z - qz, d = Math.hypot(dx, dz);
         if (d >= BODY) continue;

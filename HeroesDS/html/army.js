@@ -23,8 +23,7 @@ async function loadUnit(view, name) {
 
 // the camera's right and near sides on the ground
 function groundSides(view) {
-  const yaw = view.cam.ortho ? H4_YAW : view.cam.yaw;
-  return [[Math.cos(yaw), -Math.sin(yaw)], [Math.sin(yaw), Math.cos(yaw)]];
+  return view.sides(view.turn + (view.cam.ortho ? H4_YAW : view.cam.yaw));
 }
 
 // one soldier of a regiment as a sprite (TerrainView.drawSprites)
