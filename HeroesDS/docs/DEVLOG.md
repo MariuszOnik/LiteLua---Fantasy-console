@@ -43,6 +43,8 @@ Nowy wpis na górze.
 - **Starcie** (`html/starcie.html`, `battle.js`): 30 pikinierów i 40 orków, swobodna walka,
   polegli zostają na polu, dźwięki ciosów. Na liczbach H4 pikinierzy nie tracą nikogo nawet
   ze 120 orkami, stąd przełącznik „równi w walce” (30:30 zostaje ok. 16, przy 30:60 wygrywają orkowie).
+- **Tury kontra aktywna pauza** (`starcie.html`, `turns.js`), do 4 pułków na stronę, i taktyka:
+  rozpęd, flanka, tyły, wysokość, piki kontra szarża. Podpowiedź pod myszą pokazuje, ile da atak.
 - **Flaga i punkty trasy** rozjeżdżały się z ruchem przy powiększeniu przeglądarki innym niż 100%:
   brak `view.dpr` w `terrain.js`, warstwa 2D bez skali i czyszczona tylko częściowo.
 - **Pułk** (`html/regiment.js`): droga A* po siatce połówek pól z odstępem od boxów, kolumna

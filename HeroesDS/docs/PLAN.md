@@ -40,9 +40,14 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   cios trafia w klatce trafienia. Klik w ziemię = marsz (też wycofanie), klik w orka = atak.
   „Równi w walce” = te same liczby dla obu; wyłączone = liczby H4 (pikinierzy wygrywają bez strat).
   Test i równowaga: `node tests/battle_test.js [pikinierzy orkowie bitwy [even]]`.
+- **Dwa tryby na tej samej stronie (`?tryb=tury`)**: na żywo z aktywną pauzą (pauza sama przy
+  zetknięciu) i tury (`html/turns.js`: pułki na zmianę, zasięg ruchu, 2 ciosy na żołnierza,
+  odwet raz na rundę, Czekaj, Broń się). Do 4 pułków na stronę, porównanie wyników w panelu.
+- **Taktyka (`TACTICS` w `battle.js`)**: szarża po rozpędzie ×1,6 (pierwszy cios), stojące piki
+  od przodu zatrzymują ją i same biją ×1,6, flanka ×1,5, tyły ×2, wysokość do ±30%.
 - **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem
   porównać walkę w turach i z aktywną pauzą.
-- **Następny krok (wersja swobodna): ocena starcia przez Mańka, potem tury kontra aktywna pauza.** Wersja z siatką: bitwa na heksach
+- **Następny krok (wersja swobodna): Maniek porównuje tryby; pomysły: strzelcy (dalej z góry), morale i ucieczka, zmęczenie. Potem wybrany wariant na heksach, po 3–4 oddziały.** Wersja z siatką: bitwa na heksach
   w HTML na tym terenie — `combat/*.lua` przez fengari (W.fight
   by_hand w korutynie: yield begin/ask/events/over), pole `battlefields/river.lua`,
   jednostki i dźwięki z `html/data/units`, ruch jak CombatDirector (prewalk/walk/postwalk).

@@ -244,6 +244,15 @@ class Regiment {
     for (const a of this.soldiers) [a.tx, a.tz] = a.slot;
   }
 
+  // everybody stays where he is, turned (dx, dz)
+  halt(dx, dz) {
+    this.route = null; this.state = "stand"; this.x = this.z = 0; this.dx = dx; this.dz = dz;
+    for (const a of this.soldiers) {
+      this.x += a.x / this.soldiers.length; this.z += a.z / this.soldiers.length;
+      a.slot = [a.tx, a.tz] = [a.x, a.z]; a.way = null;
+    }
+  }
+
   // march to a place: false when there is no way at all
   march(x, z) {
     let cx = 0, cz = 0;

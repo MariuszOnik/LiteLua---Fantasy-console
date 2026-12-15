@@ -18,3 +18,11 @@ input[type=range] { width: 100%; margin: 0; }
 #paused { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font-size: 22px; color: #f5e8c8;
           background: #000a; padding: 4px 18px; border-radius: 3px; display: none; }
 #error { position: absolute; left: 20px; top: 20px; max-width: 600px; color: #ffb0a0; white-space: pre-wrap; }
+#panel { max-height: calc(100% - 45px); overflow-y: auto; }
+summary { cursor: pointer; color: #7a5e3c; }
+button:disabled { opacity: 0.45; cursor: default; }
+#bar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+       background: #ead9b0; border: 3px solid #6b4a26; border-radius: 3px; padding: 4px 12px; white-space: nowrap; }
+#bar button { width: auto; } #order { min-width: 250px; }
+#tip { position: absolute; display: none; pointer-events: none; background: #ead9b0f0; border: 2px solid #6b4a26; border-radius: 3px;
+       padding: 4px 8px; font-size: 13px; white-space: nowrap; }

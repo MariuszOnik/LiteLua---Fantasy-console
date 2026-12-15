@@ -4,8 +4,8 @@
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
 const html = path.join(__dirname, "..", "html");
 const ctx = vm.createContext({ console, Math });
-for (const f of ["h4map.js", "regiment.js", "battle.js"]) vm.runInContext(fs.readFileSync(path.join(html, f), "utf8"), ctx);
-const { H4Map, NavGrid, Regiment, Battle } = vm.runInContext("({ H4Map, NavGrid, Regiment, Battle })", ctx);
+for (const f of ["h4map.js", "regiment.js", "battle.js", "turns.js"]) vm.runInContext(fs.readFileSync(path.join(html, f), "utf8"), ctx);
+const { H4Map, NavGrid, Regiment, Battle, TurnBattle } = vm.runInContext("({ H4Map, NavGrid, Regiment, Battle, TurnBattle })", ctx);
 
 function meadow(closed) {
   const size = 48, mid = 23.5, order = [], corners = new Set();
@@ -81,5 +81,49 @@ if (process.argv.length > 3) {
   assert.strictEqual(t.p.state, "march");
   run(t, 1);
   assert.strictEqual(t.p.state, "march", "caught at once");
+}
+{ // in turns, two regiments a side: one acts at a time, nobody goes further than he may
+  const map = meadow((r, c) => r === 24 && c > 20 && c < 27), nav = new NavGrid(map), b = new TurnBattle(nav, true);
+  const look = () => ({ count: 30, files: 10, size: 0.5, pace: 1, loose: 1 });
+  for (const x of [19, 28]) {
+    b.add(new Regiment(nav, x, 17, look(), [0, 1]), 0, "pikeman");
+    b.add(new Regiment(nav, x, 31, look(), [0, -1]), 1, "orc");
+  }
+  let s = 0, from = null, orders = 0, longest = 0, blows = 0;
+  for (; s < 1500 && b.phase !== "over"; s += 1 / 60) {
+    if (b.phase === "order") from = b.centre(b.current);
+    if (b.phase === "order" && !b.current.side) { orders++; if (orders === 1) { assert(b.wait(b.current)); continue; } b.think(b.current); }
+    const was = b.phase, r = b.current;
+    b.update(1 / 60);
+    blows += b.events.filter((e) => e.kind === "melee").length;
+    if (was === "move" && b.phase !== "move" && r.soldiers.length) longest = Math.max(longest, Math.hypot(b.centre(r)[0] - from[0], b.centre(r)[1] - from[1]));
+    for (const q of b.regiments) if (q !== b.current && q !== b.target) assert(q.state !== "march" && q.state !== "fight", "out of turn: " + q.state);
+    for (const q of b.regiments) for (const a of q.soldiers) assert(Number.isFinite(a.x) && !nav.closed(a.x, a.z), "lost");
+  }
+  const left = b.regiments.map((r) => r.soldiers.length);
+  console.log(`turns: ${b.round} rounds, ${s.toFixed(0)} s, ${blows} blows, longest way ${longest.toFixed(1)}, left ${left}`);
+  assert.strictEqual(b.phase, "over");
+  assert(longest < 14 * 0.5 + 1.5, "too far in a turn");
+}
+{ // tactics: what the same 30 do to 30 who look elsewhere, or are charged, or stand lower
+  const hits = (front, from, tactics, side = "orc", other = "orc") => {
+    let dead = 0;
+    for (let i = 0; i < 12; i++) {
+      const nav = new NavGrid(meadow(() => false)), b = new Battle(nav, true, tactics);
+      const look = () => ({ count: 30, files: 10, size: 0.5, pace: 1, loose: 1 });
+      b.add(new Regiment(nav, from, 24, look(), [1, 0]), 0, side);
+      b.add(new Regiment(nav, 30, 24, look(), front), 1, other);
+      b.regiments[1].alone = false;
+      b.attack(...b.regiments);
+      for (let k = 0; k < 60 * 14 && b.regiments[0].state !== "fight"; k++) b.update(1 / 60);
+      for (let k = 0; k < 60 * 8; k++) b.update(1 / 60);
+      dead += b.fallen.filter((a) => a.r.side).length - b.fallen.filter((a) => !a.r.side).length;
+    }
+    return dead / 12;
+  };
+  const r = { plain: hits([-1, 0], 22, false), charge: hits([-1, 0], 22, true), flank: hits([0, 1], 22, true), rear: hits([1, 0], 22, true),
+    pikes: hits([-1, 0], 22, true, "orc", "pikeman"), pikes_rear: hits([1, 0], 22, true, "orc", "pikeman") };
+  console.log("orcs attack, dead foes less own dead in 8 s:", Object.entries(r).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(", "));
+  assert(r.charge > r.plain && r.rear > r.charge && r.flank > r.plain && r.pikes < r.charge && r.pikes_rear > r.pikes);
 }
 console.log("ok");
