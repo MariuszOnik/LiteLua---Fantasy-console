@@ -84,8 +84,8 @@ const GRID_FS = `#version 300 es
     }
     if (color.a == 0.0) discard;
   }`;
-// pictures: a sprite turned to the camera, its depth that of the object's front corner; a
-// shadow lies on the ground, its depth pulled a little to the camera
+// pictures: a sprite turned to the camera, its depth that of an upright figure; a
+// shadow lies on the ground (drawSprites)
 const SPRITE_VS = `#version 300 es
   layout(location=0) in vec3 pos; layout(location=1) in vec2 uv; layout(location=2) in vec3 depthAt;
   uniform mat4 vp; out vec2 vuv;
@@ -166,17 +166,25 @@ class TerrainView {
 
   async loadPicture(base, file) {
     if (this.pictures.has(file)) return;
-    const gl = this.gl, res = await fetch(base + encodeURIComponent(file) + ".png");
-    if (!res.ok) { console.warn("no picture", file); return; }
+    const t = await this.loadTexture(base + encodeURIComponent(file) + ".png");
+    if (t) this.pictures.set(file, t);
+  }
+
+  // a picture with alpha as a premultiplied texture (t.w, t.h: its size), null when missing
+  async loadTexture(url, lod = 3) {
+    const gl = this.gl, res = await fetch(url);
+    if (!res.ok) { console.warn("no picture", url); return null; }
     const img = await createImageBitmap(await res.blob(), { premultiplyAlpha: "premultiply" });
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, lod);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.pictures.set(file, t);
+    t.w = img.width; t.h = img.height;
+    return t;
   }
 
   async setMap(map, base) {
@@ -298,7 +306,7 @@ class TerrainView {
       gl.uniform2i(u.hexSize, h.cols, h.rows); gl.uniform2i(u.hover, this.hover[0], this.hover[1]);
       gl.drawElements(gl.TRIANGLES, this.baseCount, gl.UNSIGNED_INT, 0);
     }
-    this.drawObjects();
+    this.drawSprites(this.objectSprites().concat(this.extra ? this.extra() : []));
   }
 
   // a point moved d towards the camera
@@ -308,33 +316,55 @@ class TerrainView {
     return p.map((v, i) => v + (e[i] - v) * k);
   }
 
-  drawObjects() {
-    const gl = this.gl, m = this.map, verts = [], draws = [], N = 8;
-    const list = m.objects.filter((o) => m.pictures[o.name]).map((o) => {
-      const p = m.pictures[o.name], front = [o.col + p.cols, o.row + p.rows];
-      return { o, p, front, near: front[0] * this.back[0] + front[1] * this.back[2] };
-    }).sort((a, b) => a.near - b.near);
-    for (const { o, p } of list) {                     // the shadow unrolled on the ground
-      const at = verts.length / 8;
-      const point = (i, j) => {
-        const sx = (p.x + p.w * i / N) / 64, sy = (p.y + p.h * j / N) / 32;
-        const x = o.col + sy + sx, z = o.row + sy - sx, y = m.heightAt(x, z) * UP;
-        return [x, y, z, i / N, j / N, ...this.pulled([x, y, z], 0.15)];
-      };
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++)
-        for (const [a, b] of QUAD) verts.push(...point(i + a, j + b));
-      draws.push([p.file + ".shadow", at, verts.length / 8 - at]);
+  // the map's objects as sprites (see drawSprites)
+  objectSprites() {
+    const m = this.map, out = [];
+    for (const o of m.objects) {
+      const p = m.pictures[o.name];
+      if (!p) continue;
+      const box = [p.x - (p.cols - p.rows) * 16, p.y - (p.cols + p.rows) * 8, p.w, p.h], uv = [0, 0, 1, 1];
+      const at = [o.col + p.cols / 2, m.corner(o.row, o.col) * UP, o.row + p.rows / 2];
+      out.push({ tex: this.pictures.get(p.file), shade: this.pictures.get(p.file + ".shadow"), at, box, uv,
+        shadeBox: box, shadeUv: uv, reach: (p.cols + p.rows) / 2 / Math.SQRT2, cuts: 8 });
     }
-    for (const { o, p, front } of list) {              // the picture stands in the footprint's middle
-      const at = verts.length / 8, base = m.corner(o.row, o.col) * UP;
-      const mid = [o.col + p.cols / 2, base, o.row + p.rows / 2];
-      const ax = (p.cols - p.rows) * 16, ay = (p.cols + p.rows) * 8;
-      const depth = this.pulled([front[0], base, front[1]], 1.2);
-      for (const [i, j] of QUAD) {
-        const rx = (p.x + p.w * i - ax) / PX, ry = (ay - p.y - p.h * j) / PX;
-        verts.push(...mid.map((v, k) => v + this.right[k] * rx + this.up[k] * ry), i, j, ...depth);
+    return out;
+  }
+
+  // Sprites: { tex, at: the ground point [x, y, z], box: [x, y, w, h] picture pixels from that
+  // point, uv: [u0, v0, u1, v1], shade, shadeBox, shadeUv: the same for the shadow, reach: how
+  // far its footprint comes to the camera, cuts: the shadow's pieces a side }.
+  // Shadows are unrolled on the ground, pictures stand turned to the camera; each point of a
+  // picture has the depth of an upright figure, so a hill hides only the legs of who is
+  // behind its top.
+  drawSprites(list) {
+    const gl = this.gl, m = this.map, verts = [], draws = [];
+    const flat = Math.hypot(this.back[0], this.back[2]) || 1, rise = 1 / Math.max(0.2, flat);
+    const add = (tex, from) => {
+      const at = from / 8, n = (verts.length - from) / 8, last = draws[draws.length - 1];
+      if (last && last[0] === tex) last[2] += n; else draws.push([tex, at, n]);
+    };
+    for (const s of list) {
+      if (!s.shade) continue;
+      const from = verts.length, N = s.cuts || 2, [bx, by, bw, bh] = s.shadeBox, [u0, v0, u1, v1] = s.shadeUv;
+      const pts = [];
+      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+        const sx = (bx + bw * i / N) / 64, sy = (by + bh * j / N) / 32;
+        const x = s.at[0] + sy + sx, z = s.at[2] + sy - sx, y = m.heightAt(x, z) * UP;
+        pts.push([x, y, z, u0 + (u1 - u0) * i / N, v0 + (v1 - v0) * j / N, ...this.pulled([x, y, z], 0.15)]);
       }
-      draws.push([p.file, at, 6]);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) for (const [a, b] of QUAD) verts.push(...pts[(j + b) * (N + 1) + i + a]);
+      add(s.shade, from);
+    }
+    const near = (s) => s.at[0] * this.back[0] + s.at[2] * this.back[2] + (s.reach || 0) * flat;
+    for (const s of list.map((q) => [near(q), q]).sort((a, b) => a[0] - b[0]).map((e) => e[1])) {
+      if (!s.tex) continue;
+      const from = verts.length, [bx, by, bw, bh] = s.box, [u0, v0, u1, v1] = s.uv, r = (s.reach || 0) / flat;
+      for (const [i, j] of QUAD) {
+        const rx = (bx + bw * i) / PX, ry = -(by + bh * j) / PX;
+        const d = [s.at[0] + this.back[0] * r, s.at[1] + Math.max(0, ry) * rise, s.at[2] + this.back[2] * r];
+        verts.push(...s.at.map((v, k) => v + this.right[k] * rx + this.up[k] * ry), i ? u1 : u0, j ? v1 : v0, ...this.pulled(d, 0.4));
+      }
+      add(s.tex, from);
     }
     if (!draws.length) return;
     if (!this.svao) { this.svao = gl.createVertexArray(); this.svbo = gl.createBuffer(); }
@@ -349,14 +379,53 @@ class TerrainView {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);      // premultiplied pictures
     gl.depthMask(false);
     gl.activeTexture(gl.TEXTURE0);
-    for (const [file, at, n] of draws) {
-      const t = this.pictures.get(file);
-      if (!t) continue;
-      gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const [tex, at, n] of draws) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.drawArrays(gl.TRIANGLES, at, n);
     }
     gl.depthMask(true);
     gl.bindVertexArray(null);
+  }
+
+  // a world point on the screen (CSS pixels), null behind the camera
+  project(x, y, z) {
+    const m = this.vp, w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    if (w <= 1e-6) return null;
+    return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5 + 0.5) * this.w,
+      (0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5) * this.h];
+  }
+
+  // The mouse: left drag moves, the wheel zooms, right drag leans the camera (perspective).
+  // on: { change(), hover(e), click(e) } -- a click is a left press without a drag.
+  control(on) {
+    const cv = this.canvas, c = this.cam;
+    let drag = null;
+    const changed = () => { this.clamp(); this.matrices(); on.change(); };
+    cv.oncontextmenu = (e) => e.preventDefault();
+    cv.onpointerdown = (e) => { drag = { b: e.button, x: e.offsetX, y: e.offsetY, way: 0 }; cv.setPointerCapture(e.pointerId); };
+    cv.onpointerup = (e) => { if (drag && drag.b === 0 && drag.way < 5 && on.click) on.click(e); drag = null; };
+    cv.onpointercancel = () => { drag = null; };
+    cv.onpointermove = (e) => {
+      if (!drag) { if (on.hover) on.hover(e); return; }
+      const mx = e.offsetX - drag.x, my = e.offsetY - drag.y;
+      drag.way += Math.hypot(mx, my);
+      if (drag.b === 0) {
+        if (drag.way < 5) return;
+        const a = this.plane(drag.x, drag.y), b = this.plane(e.offsetX, e.offsetY);
+        if (a && b) { c.x += a[0] - b[0]; c.z += a[1] - b[1]; }
+      } else if (!c.ortho) { c.yaw -= mx * 0.004; c.pitch += my * 0.004; }
+      drag.x = e.offsetX; drag.y = e.offsetY;
+      changed();
+    };
+    cv.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const a = this.plane(e.offsetX, e.offsetY);
+      c.scale *= Math.exp(-e.deltaY * 0.0012);
+      this.clamp(); this.matrices();
+      const b = this.plane(e.offsetX, e.offsetY);
+      if (a && b) { c.x += a[0] - b[0]; c.z += a[1] - b[1]; }
+      changed();
+    }, { passive: false });
   }
 
   // where the line under a screen point (CSS pixels) meets the plane y = h: [x, z] or null

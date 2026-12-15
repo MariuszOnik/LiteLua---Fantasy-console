@@ -108,8 +108,9 @@ def state_pieces(lib, actor, act, state, direction, scale):
     return out
 
 
-def pack(sizes, pad=1):
-    """Shelf packing into the narrowest power-of-two width that keeps the atlas square-ish."""
+def pack(sizes, pad=4):
+    """Shelf packing into the narrowest power-of-two width that keeps the atlas square-ish
+    (pad: clear pixels between pieces, so a picture drawn at half size takes nothing of the next)."""
     order = sorted(range(len(sizes)), key=lambda i: -sizes[i][1])
     best = None
     for W in (64, 128, 256, 512, 1024, 2048, 4096):

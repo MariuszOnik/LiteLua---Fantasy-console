@@ -40,6 +40,10 @@ Nowy wpis na górze.
   wysokości 1 px). Obiekt = obrazek zwrócony do kamery, cień rozłożony na ziemi. Heks bierze
   rodzaj z 7 punktów (środek liczony podwójnie): połowa wagi wody / blokady = zamknięty.
   Kolizje zgodne ze zrzutem edytora (`test.h4c`: jezioro, kopalnia).
+- **Pułk** (`html/regiment.js`): droga A* po siatce połówek pól z odstępem od boxów, kolumna
+  nie szersza niż najwęższe miejsce, szyk rozwijany na końcu; żołnierz odcięty od swojego
+  miejsca szuka własnej drogi; wolniej pod górę, na skałach i w bagnie. Żołnierz ma głębię
+  stojącej postaci (wzgórze zasłania tylko nogi), cień leży na ziemi. Sprajty mają 6 kierunków.
 - **Jednostki z gry w przeglądarce**: `tools/make_web_units.py` (GOG Data -> `html/data/units/`,
   poza gitem): każdy stan (`wait`, `fidget`, `pre/walk/postwalk`, `melee` (+`_up`, `_down`),
   `ranged`, `flinch`, `die`) w 6 kierunkach heksów, pełna alfa, cienie, atlas PNG +

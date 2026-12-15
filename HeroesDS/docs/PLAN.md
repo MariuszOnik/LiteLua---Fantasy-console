@@ -31,7 +31,14 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   perspektywa (B); nakładki: romby (G), kolizje jak w edytorze (K), heksy bitwy (H, szerokość
   do wyboru). Brak: mosty (woda pod mostem blokuje), animacje obiektów, poziom podziemi,
   własne malowanie (dobór masek przejść — kiedyś; kodu edytora nie ma ani w odzysku, ani w homm4-mac).
-- **Następny krok: bitwa na heksach w HTML, na tym terenie** — `combat/*.lua` przez fengari (W.fight
+- **Prototyp pułku (`html/pulk.html`, logika `html/regiment.js`)**: 30 pikinierów jak w Total
+  War, ruch swobodny bez siatki, kolizje = boxy zamkniętych pól; równy krok / lekko
+  przesunięte, liczba, szereg, wielkość, tempo, pauza z rozkazami (spacja).
+  Test: `node tests/regiment_test.js [html/data/maps/<mapa>.json]`.
+- **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem
+  porównać walkę w turach i z aktywną pauzą.
+- **Następny krok (wersja swobodna): dwa pułki i starcie.** Wersja z siatką: bitwa na heksach
+  w HTML na tym terenie — `combat/*.lua` przez fengari (W.fight
   by_hand w korutynie: yield begin/ask/events/over), pole `battlefields/river.lua`,
   jednostki i dźwięki z `html/data/units`, ruch jak CombatDirector (prewalk/walk/postwalk).
 - Potem: bohaterowie na koniach (adv_actor; zła nazwa `life_might_male` w eksporcie),

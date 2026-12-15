@@ -93,35 +93,12 @@ function under(e) {
 }
 
 function controls() {
-  const cv = view.canvas;
-  let drag = null;
   const toggle = (k) => { view.show[k] = !view.show[k]; labels(); redraw(); };
   const swap = () => { view.cam.ortho = !view.cam.ortho; labels(); redraw(); };
   $("view").onclick = swap;
   for (const k of LAYERS) $(k).onchange = () => toggle(k);
   $("hexWidth").oninput = () => { view.setHexWidth($("hexWidth").value / PX); view.show.hexes = true; labels(); redraw(); };
-  cv.oncontextmenu = (e) => e.preventDefault();
-  cv.onpointerdown = (e) => { drag = { b: e.button, x: e.offsetX, y: e.offsetY }; cv.setPointerCapture(e.pointerId); };
-  cv.onpointerup = cv.onpointercancel = () => { drag = null; };
-  cv.onpointermove = (e) => {
-    if (!drag) return under(e);
-    const c = view.cam;
-    if (drag.b === 0) {
-      const a = view.plane(drag.x, drag.y), b = view.plane(e.offsetX, e.offsetY);
-      if (a && b) { c.x += a[0] - b[0]; c.z += a[1] - b[1]; }
-    } else if (!c.ortho) { c.yaw -= (e.offsetX - drag.x) * 0.004; c.pitch += (e.offsetY - drag.y) * 0.004; }
-    drag.x = e.offsetX; drag.y = e.offsetY;
-    view.clamp(); view.matrices(); redraw();
-  };
-  cv.addEventListener("wheel", (e) => {
-    e.preventDefault();
-    const a = view.plane(e.offsetX, e.offsetY);
-    view.cam.scale *= Math.exp(-e.deltaY * 0.0012);
-    view.clamp(); view.matrices();
-    const b = view.plane(e.offsetX, e.offsetY);
-    if (a && b) { view.cam.x += a[0] - b[0]; view.cam.z += a[1] - b[1]; }
-    view.clamp(); view.matrices(); redraw();
-  }, { passive: false });
+  view.control({ change: redraw, hover: under });
   window.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
     if (k === "b") swap(); else if (k === "g") toggle("cells"); else if (k === "k") toggle("solid");

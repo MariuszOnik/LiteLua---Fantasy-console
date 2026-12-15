@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>HeroesDS — pułk w 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05050a; color: #3a2614; font: 14px Georgia, serif; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #gl { cursor: crosshair; } #marks { pointer-events: none; }
+  #panel { position: absolute; top: 8px; right: 8px; width: 235px; background: #ead9b0; border: 3px solid #6b4a26;
+           box-shadow: 0 2px 10px #000a; padding: 8px 12px 10px; border-radius: 3px; }
+  #panel h2 { margin: 0 0 4px; font-size: 17px; }
+  #panel label { display: block; margin: 4px 0; cursor: pointer; }
+  #panel kbd { float: right; color: #7a5e3c; font: 12px monospace; }
+  .two { display: flex; gap: 4px; }
+  button { font: 13px Georgia, serif; background: #c9ab74; border: 1px solid #6b4a26; border-radius: 3px; padding: 3px 6px;
+           cursor: pointer; color: #2a1a0c; width: 100%; margin: 4px 0; }
+  button:hover { background: #dcc08a; }
+  button.on { background: #6b4a26; color: #f5e8c8; }
+  input[type=range] { width: 100%; margin: 0; }
+  #state { border-top: 1px solid #b89a6a; margin-top: 8px; padding-top: 6px; font-size: 12px; min-height: 32px; }
+  #help { font-size: 11px; color: #7a5e3c; margin-top: 4px; }
+  #paused { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font-size: 22px; color: #f5e8c8;
+            background: #000a; padding: 4px 18px; border-radius: 3px; display: none; }
+  #error { position: absolute; left: 20px; top: 20px; max-width: 600px; color: #ffb0a0; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="marks"></canvas>
+<div id="panel">
+  <h2>Pułk pikinierów</h2>
+  <div class="two"><button id="step">równy krok</button><button id="loose">lekko przesunięte</button></div>
+  <label>żołnierzy: <b id="countV"></b> <input type="range" id="count" min="1" max="120" value="30"></label>
+  <label>w szeregu: <b id="filesV"></b> <input type="range" id="files" min="1" max="20" value="10"></label>
+  <label>wielkość: <b id="sizeV"></b>% <input type="range" id="size" min="25" max="100" step="5" value="50"></label>
+  <label>tempo: <b id="paceV"></b>% <input type="range" id="pace" min="50" max="250" step="10" value="100"></label>
+  <label><input type="checkbox" id="sound" checked> odgłos kroków</label>
+  <label><input type="checkbox" id="solid"> pokaż kolizje <kbd>K</kbd></label>
+  <button id="view"></button>
+  <div id="state">Wczytywanie…</div>
+  <div id="help">klik: marsz · spacja: pauza (rozkazy działają)<br>lewy przeciągnij: mapa · kółko: zoom<br>prawy: wychylenie kamery · 1: skala 1:1</div>
+</div>
+<div id="paused">PAUZA</div>
+<div id="error"></div>
+<script src="gl3d.js"></script>
+<script src="h4map.js"></script>
+<script src="terrain.js"></script>
+<script src="regiment.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const mapName = params.get("mapa") || "test", unitName = "pikeman";
+const DIRS = ["e", "se", "sw", "w", "nw", "ne"], USED = ["wait", "fidget", "prewalk", "walk", "postwalk"];
+const look = { count: 30, files: 10, size: 0.5, pace: 1, loose: 1 };
+let view, map, nav, regiment, unit, paused = false, target = null;
+
+async function loadUnit(name) {
+  const base = `data/units/${name}/`, res = await fetch(base + "actor.json");
+  if (!res.ok) throw new Error(`Brak jednostki ${name} — uruchom tools/make_web_units.py`);
+  const u = { states: (await res.json()).states, tex: {}, base };
+  await Promise.all(USED.map(async (s) => { if (u.states[s]) u.tex[s] = await view.loadTexture(base + s + ".png", 2); }));
+  return u;
+}
+
+// seconds a frame, as the game at its animation speed 150, quicker with the pace on the march
+const period = (s) => 100 / (unit.states[s].fps * 150) / (s === "wait" || s === "fidget" ? 1 : look.pace);
+
+// every soldier's picture now
+function sprites() {
+  const yaw = view.cam.ortho ? H4_YAW : view.cam.yaw, k = look.size;
+  const right = [Math.cos(yaw), -Math.sin(yaw)], near = [Math.sin(yaw), Math.cos(yaw)];
+  return regiment.soldiers.map((a) => {
+    const st = unit.states[a.anim], tex = unit.tex[a.anim], d = st.dirs[DIRS[Regiment.direction(a, right, near)]];
+    const loop = a.anim === "wait" || a.anim === "walk", n = d.frames.length - (loop && d.seam ? 1 : 0);
+    // in step: one clock for all; otherwise everybody a bit off it
+    const f = loop ? Math.floor(regiment.clock / period(a.anim) + a.phase * n * look.loose) % n
+      : Math.min(n - 1, Math.floor(a.since / period(a.anim)));
+    const part = (r) => {
+      if (r === undefined || r < 0) return null;
+      const [x, y, w, h, ox, oy] = st.rects[r];
+      return { box: [ox * k, oy * k, w * k, h * k], uv: [x / tex.w, y / tex.h, (x + w) / tex.w, (y + h) / tex.h] };
+    };
+    const body = part(d.frames[f]), shade = part(d.shadows[f]);
+    return { at: [a.x, map.heightAt(a.x, a.z) * UP, a.z], tex: body && tex, box: body && body.box, uv: body && body.uv,
+      shade: shade && tex, shadeBox: shade && shade.box, shadeUv: shade && shade.uv };
+  });
+}
+
+// the way still to go and the place it ends at, over the picture
+function marks() {
+  const cv = $("marks"), g = cv.getContext("2d"), dpr = view.dpr;
+  if (cv.width !== view.canvas.width || cv.height !== view.canvas.height) { cv.width = view.canvas.width; cv.height = view.canvas.height; }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, view.w, view.h);
+  if (!regiment.route) return;
+  const at = (s) => { const p = regiment.route.get(s); return view.project(p.x, map.heightAt(p.x, p.z) * UP, p.z); };
+  g.fillStyle = "#ffe9a0"; g.strokeStyle = "#4a2c10"; g.lineWidth = 1;
+  for (let s = Math.ceil(regiment.s + 1); s < regiment.route.length; s++) {
+    const p = at(s);
+    if (p) { g.beginPath(); g.ellipse(p[0], p[1], 3, 2, 0, 0, 7); g.fill(); g.stroke(); }
+  }
+  const e = at(regiment.route.length);
+  if (e) {
+    g.fillStyle = "#b3261e"; g.strokeStyle = "#3a2210"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(e[0], e[1]); g.lineTo(e[0], e[1] - 30); g.stroke();
+    g.beginPath(); g.moveTo(e[0], e[1] - 30); g.lineTo(e[0] + 18, e[1] - 24); g.lineTo(e[0], e[1] - 18); g.fill();
+  }
+}
+
+// steps: the game's own sound in a loop; not in step = a few of them, each off the others
+const steps = { ctx: null, gain: null };
+async function startSound() {
+  if (steps.ctx) return;
+  steps.ctx = new AudioContext();
+  steps.gain = steps.ctx.createGain(); steps.gain.gain.value = 0; steps.gain.connect(steps.ctx.destination);
+  const buf = await steps.ctx.decodeAudioData(await (await fetch(unit.base + "walk.wav")).arrayBuffer());
+  steps.rest = steps.ctx.createGain(); steps.rest.connect(steps.gain);
+  [0, 0.31, 0.64].forEach((at, i) => {
+    const src = steps.ctx.createBufferSource();
+    src.buffer = buf; src.loop = true; src.playbackRate.value = 1 + (i ? i * 0.04 - 0.06 : 0);
+    src.connect(i ? steps.rest : steps.gain); src.start(0, at * buf.duration);
+  });
+}
+function sound() {
+  if (!steps.rest) return;
+  const walking = regiment.soldiers.filter((a) => a.anim === "walk").length / regiment.soldiers.length;
+  const t = steps.ctx.currentTime;
+  steps.gain.gain.setTargetAtTime(!paused && $("sound").checked ? walking * 0.35 : 0, t, 0.08);
+  steps.rest.gain.setTargetAtTime(look.loose ? 0.8 : 0, t, 0.1);
+}
+
+function labels() {
+  for (const k of ["count", "files", "size", "pace"]) $(k + "V").textContent = $(k).value;
+  $("step").className = look.loose ? "" : "on"; $("loose").className = look.loose ? "on" : "";
+  $("view").textContent = view.cam.ortho ? "Kamera: Heroes IV (B: perspektywa)" : "Kamera: perspektywa (B: Heroes IV)";
+  $("solid").checked = view.show.solid;
+  $("paused").style.display = paused ? "block" : "none";
+}
+
+function readLook() {
+  look.count = +$("count").value; look.files = +$("files").value;
+  look.size = $("size").value / 100; look.pace = $("pace").value / 100;
+  regiment.lengths = Object.fromEntries(USED.map((s) => [s, unit.states[s] ? unit.states[s].dirs.e.frames.length * period(s) : 0]));
+}
+
+function order(x, z) {
+  target = regiment.march(x, z) ? [x, z] : null;
+  if (!target) $("state").textContent = "Tam nie ma drogi.";
+}
+
+function controls() {
+  const swap = () => { view.cam.ortho = !view.cam.ortho; labels(); };
+  const pause = () => { paused = !paused; labels(); };
+  const solid = () => { view.show.solid = !view.show.solid; labels(); };
+  view.control({ change() {}, click(e) { startSound(); const p = view.pick(e.offsetX, e.offsetY); if (p) order(p[0], p[1]); } });
+  for (const k of ["count", "files", "size", "pace"]) $(k).oninput = () => {
+    readLook(); labels();
+    if (k === "pace") return;
+    // a column on the march is made anew for the same place
+    regiment.resize();
+    if (regiment.state === "march" && target) order(...target);
+  };
+  $("step").onclick = () => { look.loose = 0; labels(); };
+  $("loose").onclick = () => { look.loose = 1; labels(); };
+  $("view").onclick = swap; $("solid").onchange = solid;
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (k === " ") { e.preventDefault(); document.activeElement.blur(); pause(); }
+    else if (k === "b") swap(); else if (k === "k") solid(); else if (k === "1") view.cam.scale = 1;
+  });
+  window.addEventListener("resize", () => view.resize());
+}
+
+let last = 0, slowest = 0, shown = 0, count = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const t0 = performance.now();
+  if (!paused) regiment.update(dt);
+  view.draw();
+  marks(); sound();
+  slowest = Math.max(slowest, performance.now() - t0); count++;
+  if (now - shown > 500) {
+    const what = { stand: "stoi w szyku", form: "ustawia szyk", march: `maszeruje, w szeregu ${regiment.files}` }[regiment.state];
+    $("state").innerHTML = `${what}<br>${Math.round(count * 1000 / (now - shown))} klatek/s, najdłuższa ${slowest.toFixed(1)} ms`;
+    slowest = 0; count = 0; shown = now;
+  }
+  requestAnimationFrame(frame);
+}
+
+(async () => {
+  view = new TerrainView($("gl"));
+  view.resize();
+  const res = await fetch(`data/maps/${encodeURIComponent(mapName)}.json`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Brak mapy „${mapName}”.\nZrób ją: python tools/make_web_terrain.py <mapa.h4c>`);
+  [unit] = await Promise.all([loadUnit(unitName), view.loadTerrain("data/terrain/")]);
+  map = new H4Map(await res.json());
+  await view.setMap(map, "data/objects/");
+  nav = new NavGrid(map);
+  // starts by the painted part of the map, below its middle
+  let x = 0, z = 0;
+  for (const [i] of map.overlays) { x += map.order[i][1] / map.overlays.length; z += map.order[i][0] / map.overlays.length; }
+  if (!map.overlays.length) x = z = map.size / 2;
+  view.cam.x = x; view.cam.z = z; view.cam.ortho = params.get("rzut") === "h4"; view.cam.scale = 1.2;
+  view.clamp();
+  regiment = new Regiment(nav, x + 1, z + 4, look);
+  readLook();
+  view.extra = sprites;
+  labels(); controls();
+  document.title += " — " + mapName;
+  requestAnimationFrame((t) => { last = shown = t; frame(t); });
+})().catch((e) => { $("error").textContent = e.message; console.error(e); });
+</script>
+</body>
+</html>
