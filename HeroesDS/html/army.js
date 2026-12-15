@@ -11,7 +11,7 @@ async function loadUnit(view, name) {
   const u = { name, base, states: (await res.json()).states, tex: {} };
   await Promise.all(Object.keys(u.states).map(async (s) => { u.tex[s] = await view.loadTexture(base + s + ".png", 2); }));
   // what a creature lacks is played with the nearest it has
-  for (const [s, like] of [["walk", "wait"], ["melee", "wait"], ["melee_up", "melee"], ["melee_down", "melee"], ["ranged", "melee"], ["prewalk", "walk"], ["postwalk", "walk"],
+  for (const [s, like] of [["walk", "wait"], ["melee", "wait"], ["melee_up", "melee"], ["melee_down", "melee"], ["ranged", "melee"], ["cast_spell", "ranged"], ["prewalk", "walk"], ["postwalk", "walk"],
     ["fidget", "wait"], ["flinch", "wait"], ["die", "flinch"]]) if (!u.states[s]) { u.states[s] = u.states[like]; u.tex[s] = u.tex[like]; }
   for (const st of Object.values(u.states)) for (const d of UNIT_DIRS) st.dirs[d] = st.dirs[d] || Object.values(st.dirs)[0];
   // off the pictures: how wide and tall it stands, how far its blow goes (picture pixels)
@@ -126,7 +126,7 @@ class Sounds {
     if (!buf || this.playing >= (kind === "die" ? 14 : 9)) return;
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
     src.buffer = buf; src.playbackRate.value = 0.92 + Math.random() * 0.16;
-    g.gain.value = { die: 0.4, melee: 0.28, flinch: 0.18, ranged: 0.22 }[kind] || 0.25;
+    g.gain.value = { die: 0.4, melee: 0.28, flinch: 0.18, ranged: 0.22, cast_spell: 0.4 }[kind] || 0.25;
     src.connect(g); g.connect(this.ctx.destination);
     this.playing++; src.onended = () => { this.playing--; };
     src.start();

@@ -17,6 +17,9 @@ Nowy wpis na górze.
 - Odgłosy: jeden na oddział albo każdy żołnierz, do porównania.
 - Suwak wielkości heksa (pola H4 na heks), widok taktyczny z góry, wybór mapy, pierwsza bitwa w wąwozie Mańka.
 - Ukrycie w lesie i zasadzki, z komputerem, który też się kryje; wybór mapy w panelu bitwy.
+- Czary z animacjami i dźwiękami z gry: sześć u bohatera maga, własne u magów, dżinów i innych; komputer też czaruje.
+- Słabszy odwet po ciosie z boku i od tyłu (Maniek: odwet zabił 14 orków, atak od tyłu 4). 30 orków szarżujących
+  od tyłu na 30 pikinierów traci średnio 10 zamiast 17.
 - Bohater z gwardią na jednym heksie: 305 bohaterów z portretami z gry, dowodzenie, rany z boku i od tyłu,
   ucieczka z pola, gdy padnie gwardia.
 - Obrót planszy co 60°; przez las da się przejść (uwaga Mańka: drzewa blokowały heksy), drzewa przed pułkiem bledną.

@@ -407,7 +407,7 @@ class Regiment {
 
   play(a, anim) { a.anim = anim; a.since = 0; }
   // a blow, a flinch or a fall: played to its end, the man stays where he is
-  static busy(a) { return a.anim.startsWith("melee") || a.anim === "ranged" || a.anim === "flinch" || a.anim === "die"; }
+  static busy(a) { return a.anim.startsWith("melee") || a.anim === "ranged" || a.anim === "cast_spell" || a.anim === "flinch" || a.anim === "die"; }
 
   // Seconds a frame, as the game at its animation speed 150, the walk quicker with the pace;
   // of a state played once; and until a blow lands.

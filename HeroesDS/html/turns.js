@@ -265,11 +265,15 @@ class TurnBattle extends Battle {
   // r looses at q, who may answer (mix.shotback)
   shootAt(r, q) {
     const back = this.mix.shotback === "h4" && (!q.answered || q.creature.always) && !r.creature.noAnswer && !r.trap && !q.routing && this.shots.look(q, r) === "ready";
+    if (back) q.dazed = this.dazes(r, q);
     this.load(r); r.steps = 0; this.back = back ? q : null;
     if (back) { this.load(q); q.answered = true; this.events.push({ kind: "tactic", r: q, name: "answer" }); }
     if (this.stacked()) this.exchange(r, q, back, true); else this.fortunes(r, q);
     this.begin("shoot");
   }
+
+  // what is left of the answer of q, struck by r from the side or from behind
+  dazes(r, q, side = this.side(r, q)) { return this.tactics ? { flank: TACTICS.backFlank, rear: TACTICS.backRear }[side] || 1 : 1; }
 
   // Orders, for the current regiment only; false when not possible now.
   march(r, x, z) {
@@ -325,6 +329,7 @@ class TurnBattle extends Battle {
     if (back) q.answered = true;
     for (const p of [r, q]) { for (const a of p.crew) a.rest = Math.random() * 0.7; }
     this.engage(r, q); this.engage(q, r);
+    q.dazed = this.dazes(r, q);
     const last = this.deeds[this.deeds.length - 1], d = last && !last.lost && last.r === r && last.q === q ? last : this.deed("strike", r, q);
     Object.assign(d, { side: this.tactics ? this.side(r, q) : "front", charge: r.rush, back, ambush: !!r.trap });
     const late = H4.first(r.creature, q.creature) ? q : H4.first(q.creature, r.creature) && r.steps ? r : null;
@@ -338,6 +343,7 @@ class TurnBattle extends Battle {
   // after an exchange: who broke runs, then the next one
   after() {
     const broken = this.regiments.filter((r) => r.routing && !r.flights && r.soldiers.length);
+    for (const r of this.regiments) r.dazed = 1;
     this.closeDeeds();
     if (broken.length) this.run(broken); else this.next();
   }

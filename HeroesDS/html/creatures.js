@@ -6,6 +6,7 @@ const START_COUNT = [0, 30, 20, 8, 3];            // men in a regiment by the cr
 const ICON = (key) => `data/icons/${key.replace(/ /g, "_")}.png`;
 // the game's little pictures: abilities, numbers (by the key in FIELDS), morale
 const ABILITY_ICON = (key) => `data/icons/ability/${key}.png`;
+const SPELL_ICON = (key) => `data/icons/spell/${key}.png`;
 const STAT_ICON = { hp: "hit_points", dmg0: "damage", dmg1: "damage", attack: "melee_attack", defense: "melee_defense", go: "combat_movement", speed: "speed", shots: "shots", far: "ranged_attack", morale: "", luck: "" };
 const statIcon = (key) => (STAT_ICON[key] ? `data/icons/stat/${STAT_ICON[key]}.png` : `data/icons/${key}/0.png`);
 // of 0..100: the game's -10..10
@@ -25,6 +26,7 @@ const ABILITY_WORKS = {
   short_range: "strzela o połowę bliżej", long_range: "strzela dalej, z daleka bez kary", no_ranged_penalties: "strzela dalej", siege_machine: "strzela dalej, przeszkody mu nie wadzą",
   no_retaliation: "uderzony nie oddaje", unlimited_retaliation: "oddaje każdemu, nie raz na rundę", strikes_twice: "bije dwa razy więcej",
   shoots_twice: "strzela dwa razy więcej", long_weapon: "stojąc przodem, zatrzymuje szarżę", charging: "szarża o 0,6 mocniejsza",
+  spellcaster: "czaruje zamiast walczyć (na heksach)", magic_resistance: "czary działają słabiej albo wcale", magic_immunity: "wrogie czary nic mu nie robią",
   undead: "nie zna strachu, nie ucieka", mechanical: "nie zna strachu, nie ucieka", elemental: "nie zna strachu, nie ucieka",
   unlimited_shots: "nie kończą się pociski",
   breath_attack: "ogień ogarnia kilku żołnierzy naraz i pułk na heksie za celem — także swój", arc_breath_attack: "ogień ogarnia kilku żołnierzy naraz i pułk na heksie za celem — także swój",
@@ -34,7 +36,7 @@ const ABILITY_WORKS = {
 // numbers that can be changed: [key, label, min, max]; on / off: [key, label]
 const FIELDS = [["count", "ilu w pułku", 1, 60], ["hp", "życie", 1, 999], ["dmg0", "obrażenia od", 0, 500], ["dmg1", "obrażenia do", 0, 500], ["attack", "atak", 1, 99],
   ["defense", "obrona", 1, 99], ["go", "ruch (pola H4)", 1, 150], ["speed", "szybkość (kolejność)", 0, 20], ["shots", "strzały", 0, 100], ["far", "zasięg (pola H4)", 0, 150],
-  ["morale", "premia morale", -10, 10], ["luck", "szczęście", -10, 10]];
+  ["morale", "premia morale", -10, 10], ["luck", "szczęście", -10, 10], ["mana", "punkty czarów", 0, 200], ["power", "siła czarów", 0, 500]];
 const SWITCHES = [["fly", "lata"], ["brace", "zatrzymuje szarżę"], ["fearless", "nie ucieka"], ["noAnswer", "bez odwetu"], ["shy", "strzelec (słaby wręcz)"], ["twice", "bije dwa razy"], ["breath", "zieje ogniem"]];
 
 // what the sandbox shows and keeps of a creature: the numbers above, as the game has them
@@ -43,7 +45,7 @@ function gameNumbers(c) {
   return {
     count: START_COUNT[c.level] || 10, hp: c.hp, dmg0: c.dmg[0], dmg1: c.dmg[1], attack: c.attack, defense: c.defense,
     go: c.move, speed: c.speed, shots: shoots ? c.shots || 10 : 0,
-    morale: 0, luck: 0,
+    morale: 0, luck: 0, mana: c.spell_points || 0, power: c.spell_power || 0,
     far: !shoots ? 0 : has("short_range") ? 14 : 28 + (has("long_range", "no_ranged_penalties") ? 7 : 0) + (has("siege_machine") ? 7 : 0),
     fly: has("flying"), brace: has("long_weapon"), fearless: has("undead", "mechanical", "elemental"), noAnswer: has("no_retaliation"),
     shy: shoots && !has("normal_melee"), twice: has("strikes_twice"), breath: has("breath_attack", "arc_breath_attack"),
@@ -58,7 +60,7 @@ const inHexes = (cells, size = HEXES.cells) => (cells > 0 ? Math.max(1, Math.rou
 function battleCreature(key, c, n) {
   const abilities = new Set(c.abilities), has = (a) => abilities.has(a), dmg = [n.dmg0, Math.max(n.dmg0, n.dmg1)];
   if (!n.breath) { abilities.delete("breath_attack"); abilities.delete("arc_breath_attack"); } else if (!has("arc_breath_attack")) abilities.add("breath_attack");
-  const out = { key, abilities, level: c.level, alignment: c.alignment, dice: dmg, spirit: n.morale, luck: n.luck, one: c.name, many: capital(c.plural), hp: n.hp, dmg: n.shy && n.shots ? dmg.map((v) => v / 2) : dmg, attack: n.attack, defense: n.defense,
+  const out = { key, abilities, level: c.level, alignment: c.alignment, dice: dmg, spirit: n.morale, luck: n.luck, mana: n.mana, power: n.power, resist: c.magic_resistance || 0, one: c.name, many: capital(c.plural), hp: n.hp, dmg: n.shy && n.shots ? dmg.map((v) => v / 2) : dmg, attack: n.attack, defense: n.defense,
     reach: 80, move: Math.min(12, inHexes(n.go)), speed: n.speed, hexes: inHexes(n.far), fly: n.fly, brace: n.brace, fearless: n.fearless, noAnswer: n.noAnswer, shy: n.shy && n.shots > 0,
     twice: n.twice, breath: n.breath, fireproof: has("fire_resistance"), shootsTwice: has("shoots_twice"), always: has("unlimited_retaliation"), charging: has("charging"), short: c.short, long: c.long };
   if (n.shots > 0 && n.far > 0) out.shoot = { range: n.far / 7 * 5.7, dmg, shots: has("unlimited_shots") ? Infinity : n.shots, salvo: n.shy ? Infinity : 2,
@@ -70,10 +72,12 @@ function battleCreature(key, c, n) {
 const RULES = [
   [HEXES, "cells", "pól H4 na jeden heks", 3, 12, 1],
   [TACTICS, "charge", "szarża ×", 1, 4, 0.1], [TACTICS, "flank", "flanka ×", 1, 4, 0.1], [TACTICS, "rear", "tył ×", 1, 5, 0.1],
+  [TACTICS, "backFlank", "odwet po ciosie z boku ×", 0, 1, 0.05], [TACTICS, "backRear", "odwet po ciosie od tyłu ×", 0, 1, 0.05],
   [TACTICS, "high", "wysokość ±", 0, 1, 0.05], [BLOW, "blows", "ciosów w starciu", 1, 5, 1], [BLOW, "guard", "obrona przy „broń się” ×", 1, 4, 0.1],
   [MORALE, "death", "strach od strat", 0, 300, 10], [MORALE, "flank", "strach z flanki", 0, 100, 1], [MORALE, "rear", "strach od tyłu", 0, 100, 1],
   [MORALE, "rout", "strach, gdy ucieka sąsiad", 0, 100, 1], [HEXES, "cover", "pociski w lesie ×", 0, 1, 0.05], [HEXES, "ambush", "cios z zasadzki ×", 1, 4, 0.1], [MORALE, "ambush", "strach z zasadzki", 0, 100, 1],
   [HERO, "near", "bohater dowodzi na (heksy)", 0, 6, 1], [HERO, "hit", "cios z boku trafia bohatera", 0, 1, 0.05], [HERO, "fear", "strach, gdy ucieka bohater", 0, 100, 5],
+  [MAGIC, "range", "zasięg czarów (heksy)", 1, 12, 1],
 ];
 for (const r of RULES) r.usual = r[0][r[1]];
 const ruleName = (r) => r[1] + (r[0] === MORALE ? "Morale" : "");

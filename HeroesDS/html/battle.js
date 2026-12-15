@@ -27,6 +27,7 @@ const SIGHT = 9;                                  // a regiment left to itself c
 const BLOW = { blows: 2, guard: 1.5 };             // in turns: of each man in an exchange; defence of who defends
 const TACTICS = {
   run: 3, charge: 1.6,                            // the first blow after so long a run
+  backFlank: 0.75, backRear: 0.5,                 // how hard one struck from there strikes back (in turns)
   flank: 1.5, rear: 2,                            // against where the struck regiment looks
   high: 0.3, hill: 40,                            // at most, reached with so much height (H4 units)
   turn: 0.1,                                      // a fighting regiment turns its front, radians a second
@@ -436,8 +437,8 @@ class Battle {
 
   // of a hero near: a warrior's for blows, an archer's for shots (and of an ambush, on hexes)
   bonus(r, ranged = false) {
-    const h = this.leader(r);
-    return h && h.kind === (ranged ? "archer" : "fighter") ? 1 + HERO.skill * h.level : 1;
+    const h = this.leader(r), k = r.dazed || 1;
+    return k * (h && h.kind === (ranged ? "archer" : "fighter") ? 1 + HERO.skill * h.level : 1);
   }
   // what multiplies the damage of r, from a place, to b. who: the numbers of who strikes
   force(r, from, b, who = r.creature, missile = false) {

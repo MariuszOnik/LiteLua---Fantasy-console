@@ -88,7 +88,12 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   dowodzi. Cios z boku, od tyłu albo z zasadzki w 20% trafia jego. Do 2 heksów własne pułki tracą 30% mniej morale
   i biją/strzelają o 2% za poziom mocniej. Bez gwardii albo przy życiu 0 ucieka z pola (`battle.gone`, dla kampanii),
   armia traci 20 morale. Wybór w piaskownicy (jeden na armię). Dane: `tools/make_web_heroes.py`, `make_web_units.py <Data> heroes`.
-  Dalej: krok 2 — sześć czarów (klatki `cast_spell` już wyeksportowane dla bohaterów), krok 3 — czaruje komputer.
+- **Czary** (`html/spells.js`, tylko heksy; kroki 2 i 3 z 3 gotowe): bohater mag zna sześć (Kula ognia, Błyskawica, Spowolnienie,
+  Przyspieszenie, Błogosławieństwo, Uzdrowienie), istoty czarujące swoje z gry: mag Pięść, dżin i żywiołak wody Lodowy pocisk
+  i Spowolnienie, smok czarodziejski Kulę i Błyskawicę, czarownica Spowolnienie. Rzut zastępuje ruch i atak, zasięg 6 heksów,
+  wróg obok nie pozwala, punkty na całą bitwę. Siła i koszty z H4. Komputer waży czary w `bestSpell`. Dane i animacje:
+  `tools/make_web_spells.py`. Brakuje: reszty czarów istot (Klątwa, Trucizna, Rozmycie, Implozja…), magicznego lustra.
+- **Odwet po zaskoczeniu** (`TACTICS.backFlank/backRear`): uderzony z boku oddaje ×0,75, od tyłu ×0,5 (suwaki).
 - **Las i zasadzka** (`hexbattle.js`, zasada `ambush`): kto skończy turę w lesie bez wroga obok, jest niewidoczny
   (`hidden`; wróg zna tylko `last`, znak „?”). Cios albo strzał z ukrycia (`trap`): ×1,5, −15 morale, bez odwetu. Kto
   wejdzie obok ukrytych, odkrywa ich i staje, a oni zachowują zasadzkę na swoją najbliższą turę. Latający

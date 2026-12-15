@@ -364,6 +364,7 @@ class HexBattle extends TurnBattle {
 
   decide(alive, dt) {
     const r = this.current, q = this.target;
+    if (this.phase === "cast") { this.casting(dt); return; }
     if (this.phase !== "move" && this.phase !== "flee") { super.decide(alive, dt); return; }
     this.time += dt;
     if (this.phase === "move") {
@@ -411,6 +412,8 @@ class HexBattle extends TurnBattle {
       const s = this.seats(r, q).map((p) => ({ ...p, all: p.all * fire(p) * open(p.side) })).sort((a, b) => b.all - a.all)[0];
       if (s) take(s.all * weak * (q.answered ? 1.3 : 1) * (r.creature.shy ? 0.3 : 1), () => this.attack(r, q, s.hex));
     }
+    const magic = this.bestSpell(r);              // spells.js
+    if (magic && magic.score > (best ? best.score : 0.3)) best = { score: magic.score, act: () => this.cast(r, magic.key, magic.hex) };
     if (best && best.act()) return;
     // hidden and somebody is coming: it waits for him, not for ever
     const near = foes.length && Math.min(...foes.map((q) => this.board.far(r.hex, q.hex)));
