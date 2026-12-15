@@ -9,7 +9,6 @@
 "use strict";
 
 const REACH = 14;                                 // a turn's way for soldiers of size 1, world units
-const BLOWS = 2;                                  // of each man in an exchange
 
 class TurnBattle extends Battle {
   constructor(nav, even, tactics, morale) {
@@ -64,6 +63,8 @@ class TurnBattle extends Battle {
     if (!this.queue.length) {
       this.round++;
       for (let i = 0; i < Math.max(sides[0].length, sides[1].length); i++) for (const s of sides) if (s[i]) this.queue.push(s[i]);
+      // the quicker first, when it is known how quick they are
+      this.queue.sort((a, b) => (b.creature.speed || 0) - (a.creature.speed || 0));
       for (const r of this.queue) { r.answered = false; r.later = false; }
     }
     const r = (this.current = this.queue.shift());
@@ -94,7 +95,7 @@ class TurnBattle extends Battle {
     this.full = !this.canStrike(prey);              // too far: as near as it gets
     if (this.near(r, prey) < ENGAGE) { this.clash(); return true; }
     if ((r.creature.shy || this.full) && this.shots.look(r, prey) === "ready") {
-      for (const a of r.soldiers) { a.blows = BLOWS; a.rest = Math.random() * 0.8; }
+      this.load(r);
       this.begin("shoot");
       return true;
     }
@@ -116,15 +117,17 @@ class TurnBattle extends Battle {
     return true;
   }
 
+  load(r) { for (const a of r.soldiers) { a.blows = BLOW.blows * (r.creature.shootsTwice ? 2 : 1); a.rest = Math.random() * 0.8; } }
   begin(phase) { this.phase = phase; this.time = 0; this.quiet = 0; }
 
   clash() {
     const r = this.current, q = this.target;
     this.begin("strike");
-    for (const a of r.soldiers) a.blows = BLOWS;
-    for (const a of q.soldiers) a.blows = q.answered ? 0 : BLOWS;
-    if (!q.answered) this.events.push({ kind: "tactic", r: q, name: "answer" });
-    q.answered = true;
+    const blows = (p) => BLOW.blows * (p.creature.twice ? 2 : 1), back = (!q.answered || q.creature.always) && !r.creature.noAnswer;
+    for (const a of r.soldiers) a.blows = blows(r);
+    for (const a of q.soldiers) a.blows = back ? blows(q) : 0;
+    if (back) this.events.push({ kind: "tactic", r: q, name: "answer" });
+    if (back) q.answered = true;
     for (const p of [r, q]) { for (const a of p.soldiers) a.rest = Math.random() * 0.7; }
     this.engage(r, q); this.engage(q, r);
   }

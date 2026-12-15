@@ -10,6 +10,14 @@ async function loadUnit(view, name) {
   if (!res.ok) throw new Error(`Brak jednostki ${name} — uruchom tools/make_web_units.py`);
   const u = { name, base, states: (await res.json()).states, tex: {} };
   await Promise.all(Object.keys(u.states).map(async (s) => { u.tex[s] = await view.loadTexture(base + s + ".png", 2); }));
+  // what a creature lacks is played with the nearest it has
+  for (const [s, like] of [["walk", "wait"], ["melee", "wait"], ["melee_up", "melee"], ["melee_down", "melee"], ["ranged", "melee"], ["prewalk", "walk"], ["postwalk", "walk"],
+    ["fidget", "wait"], ["flinch", "wait"], ["die", "flinch"]]) if (!u.states[s]) { u.states[s] = u.states[like]; u.tex[s] = u.tex[like]; }
+  for (const st of Object.values(u.states)) for (const d of UNIT_DIRS) st.dirs[d] = st.dirs[d] || Object.values(st.dirs)[0];
+  // off the pictures: how wide and tall it stands, how far its blow goes (picture pixels)
+  const rect = (s, i) => u.states[s].rects[u.states[s].dirs.e.frames[i]] || [0, 0, 80, 90, -40, -90], still = rect("wait", 0), blow = rect("melee", u.states.melee.hit);
+  u.wide = still[2]; u.tall = -still[5];
+  u.reach = Math.max(60, blow[4] + blow[2]);
   return u;
 }
 
@@ -102,7 +110,14 @@ class Sounds {
     }
   }
 
-  play(unit, kind) {
+  // who: the regiment; each = false: one sound of a kind at a time for a regiment
+  play(unit, kind, who = null, each = true) {
+    if (!each && who) {
+      const now = this.ctx ? this.ctx.currentTime : 0, until = (who.heard = who.heard || {});
+      if (until[kind] > now) return;
+      const b = this.one[unit.name] && this.one[unit.name][kind];
+      until[kind] = now + (b ? b.duration : 0.5) * (kind === "die" ? 0.6 : 1);
+    }
     const buf = this.one[unit.name] && this.one[unit.name][kind];
     if (!buf || this.playing >= (kind === "die" ? 14 : 9)) return;
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain();

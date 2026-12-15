@@ -57,6 +57,13 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
 - **Maniek wybrał heksy (15.12): „heksy najlepsze”.** Sterowanie: mysz w części heksa wybiera zwrot po ruchu
   albo stronę ataku, klik we własny heks obraca za darmo; Ruch/Atak/Strzał (R/A/S), Auto (T), kursory
   własne (SVG). Każdą stroną dowodzi gracz, komputer albo „komputer, broni się” (we wszystkich trybach).
+- **Piaskownica (`html/piaskownica.html`, `html/creatures.js`)**: dwie armie po 1–4 pułki z 74 jednostek gry
+  (ikony, opisy, umiejętności, liczby), liczby jednostek i zasady bitwy (`RULES`) do zmiany, zapis
+  w `localStorage`; bitwa: `starcie.html?piaskownica=1&tryb=heksy|tury|zywo`. Umiejętność zielona = działa
+  u nas (`ABILITY_WORKS`), szara = jeszcze nie. Dane: `tools/make_web_creatures.py` (dane, ikony, fanfary,
+  muzyka), sprajty: `tools/make_web_units.py` — wszystko poza gitem.
+- **Odgłosy**: do wyboru jeden na oddział (domyślnie), każdy żołnierz albo bez. Gra nie ma pliku z ogólnym
+  zgiełkiem bitwy (szukane po nazwach); są fanfary (początek, wygrana, przegrana) i 6 utworów (suwak).
 - **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem
   porównać walkę w turach i z aktywną pauzą.
 - **Następny krok (wersja swobodna): heksy dalej: uwagi Mańka po grze, równowaga (30:30 blisko remisu, 30:40 wygrywają orkowie).** Pomysł na później: zmęczenie. Wersja z siatką: bitwa na heksach

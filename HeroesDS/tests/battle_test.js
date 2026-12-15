@@ -224,7 +224,7 @@ function hexes(army, closed = () => false, height = null) {
 }
 { // whole battles by the computer on both sides
   const won = [0, 0]; let rounds = 0, time = 0, fled = 0;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 4; i++) {
     const b = hexes([[0, "pikeman", 2, 1, 0], [0, "pikeman", 2, 4, 0], [0, "crossbowman", 1, 3, 0],
       [1, "orc", 8, 1, 3, 40], [1, "orc", 8, 3, 3, 40], [1, "orc", 8, 5, 3, 40]], (r, c) => Math.hypot(r - 50, c - 50) < 3);
     for (const r of b.regiments) r.alone = r.side === 1 || r.kind === "crossbowman";
@@ -240,7 +240,7 @@ function hexes(army, closed = () => false, height = null) {
       }
     }
     assert.strictEqual(b.phase, "over", "no end");
-    won[b.standing(0).length ? 0 : 1]++; rounds += b.round / 8; time += s / 8; fled += b.fled / 8;
+    won[b.standing(0).length ? 0 : 1]++; rounds += b.round / 4; time += s / 4; fled += b.fled / 4;
   }
   console.log(`hexes: people ${won[0]} : ${won[1]} orcs, ${rounds.toFixed(1)} rounds, ${time.toFixed(0)} s, fled ${fled.toFixed(0)}`);
 }

@@ -190,7 +190,8 @@ class Regiment {
     this.resize();
   }
 
-  get gap() { return 1.3 * this.look.size; }            // between neighbours, world units
+  // between neighbours, world units; bulk: of a creature larger than a man
+  get gap() { return 1.3 * this.look.size * (this.look.bulk || 1); }
   get speed() { return 120 * Math.SQRT2 / 64 * this.look.size * this.look.pace; }   // units a second
 
   // the look changed: men added or taken away, ranks dressed again
@@ -306,7 +307,7 @@ class Regiment {
         // a place in a box slides along the rank to the middle of the way
         for (const k of [1, 0.75, 0.5, 0.25, 0]) {
           a.tx = p.x - p.dz * a.slot[1] * k; a.tz = p.z + p.dx * a.slot[1] * k;
-          if (this.nav.room(a.tx, a.tz) > BODY) break;
+          if (this.flies || this.nav.room(a.tx, a.tz) > BODY) break;
         }
         a.fx = p.dx; a.fz = p.dz;
       }
@@ -342,7 +343,7 @@ class Regiment {
       a.vx += (wx - a.vx) * k; a.vz += (wz - a.vz) * k;
       const px = a.x, pz = a.z;
       a.x += a.vx * dt; a.z += a.vz * dt;
-      this.nav.pushOut(a);
+      if (!this.flies) this.nav.pushOut(a);       // set by Battle.add
       const v = dt > 0 ? Math.hypot(a.x - px, a.z - pz) / dt : 0;
       this.animate(a, v, top, dt);
       if (v > top * 0.1 || way) moving++;
@@ -362,6 +363,7 @@ class Regiment {
   // column behind a gate its head has passed), the next corner of his own way to it. Looked
   // at now and then, one search a step at most.
   heading(a, dt) {
+    if (this.flies) return null;
     a.look = (a.look === undefined ? Math.random() * 0.4 : a.look) - dt;
     if (a.look < 0 && !this.searched) {
       a.look = 0.4;

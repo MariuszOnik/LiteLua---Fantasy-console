@@ -4,6 +4,14 @@ Krótko, co zrobiliśmy danego dnia i co z tego wyszło. Szczegóły: `git log`,
 w `PLAN.md` („Gdzie skończyliśmy”), decyzje w `DECISIONS.md`, formaty w `FORMATS.md`.
 Nowy wpis na górze.
 
+## 2026-12-15 — Piaskownica z jednostkami z gry
+
+- Dane 74 jednostek i 79 umiejętności (polskie nazwy i opisy), 71 ikon, fanfary i muzyka bitwy wyciągnięte
+  z gry (`tools/make_web_creatures.py`); bez ikony: katapulta i dwie jednostki z dodatków.
+- `html/piaskownica.html`: skład armii, liczby jednostek, zasady bitwy. Silnik bitwy dostał szybkość i ruch
+  jednostki, latanie, brak ucieczki, brak odwetu, podwójny cios/strzał, duże sylwetki.
+- Odgłosy: jeden na oddział albo każdy żołnierz, do porównania.
+
 ## 2026-12-15 — Odzysk po awarii dysku + mapa w HTML
 
 - Dysk z repo padł; repo odtworzone z GitHuba (stan 03.11). Przepadły lokalne, niewypchnięte

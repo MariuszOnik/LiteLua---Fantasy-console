@@ -22,7 +22,8 @@ const HEX_WAYS = [0, 1, 2, 3, 4, 5].map((d) => {  // the same as vectors on the 
   const u = Math.cos(d * Math.PI / 3), v = Math.sin(d * Math.PI / 3);
   return [(v + u) / Math.SQRT2, (v - u) / Math.SQRT2];
 });
-const hexFiles = (count) => Math.max(3, Math.ceil(Math.sqrt(count * 1.5)));
+const hexFiles = (count) => (count < 2 ? 1 : count < 5 ? 2 : Math.max(3, Math.ceil(Math.sqrt(count * 1.5))));
+// size: of the men, times their bulk (Regiment.gap)
 const hexWidth = (count, size) => size * (hexFiles(count) * 1.3 + 0.6);
 
 // A piece of the hex grid, cols x rows, where a battle is fought. Hexes are numbered y * grid.cols + x.
@@ -86,7 +87,7 @@ class HexBoard {
 class HexShots extends Shots {
   reach(r, a, b) {
     const up = this.battle.tactics ? this.battle.board.height(a) - this.battle.board.height(b) : 0;
-    return HEXES.shoot[r.kind] + (up >= HEXES.highest ? 2 : up >= HEXES.higher ? 1 : up <= -HEXES.higher ? -1 : 0);
+    return (r.creature.hexes ?? HEXES.shoot[r.kind]) + (up >= HEXES.highest ? 2 : up >= HEXES.higher ? 1 : up <= -HEXES.higher ? -1 : 0);
   }
   look(r, q) {
     const { board } = this.battle;
@@ -123,7 +124,8 @@ class HexBattle extends TurnBattle {
     return this.foesBeside(i, side).some((q) => this.sideOf(i, q) === "front");
   }
   // hexes in reach: Map hex -> { cost, from, steps }
-  field(r, points = HEXES.move, free = false) {
+  field(r, points = r.creature.move ?? HEXES.move, free = false) {
+    if (r.creature.fly) return this.airborne(r, points);
     const out = new Map([[r.hex, { cost: 0, from: -1, steps: 0 }]]), open = [r.hex];
     while (open.length) {
       open.sort((a, b) => out.get(b).cost - out.get(a).cost);
@@ -138,6 +140,17 @@ class HexBattle extends TurnBattle {
         if (!open.includes(j)) open.push(j);
       }
     }
+    return out;
+  }
+  // over everything, down on an open hex
+  airborne(r, points) {
+    const all = new Map([[r.hex, { cost: 0, from: -1, steps: 0 }]]), list = [r.hex];
+    for (const i of list) for (const j of this.board.around(i)) if (!all.has(j) && this.board.kinds[j]) {
+      const n = all.get(i).steps + 1;
+      if (n <= points) { all.set(j, { cost: n, from: i, steps: n }); list.push(j); }
+    }
+    const out = new Map([...all].filter(([i]) => i === r.hex || (this.board.open(i) && !this.at(i))));
+    out.over = all;                               // the way there, for go()
     return out;
   }
   // how far every hex is from a hex, others' places left out
@@ -183,7 +196,7 @@ class HexBattle extends TurnBattle {
   // ---- orders
   go(r, hex, field) {
     const points = [];
-    for (let i = hex; i >= 0; i = field.get(i).from) points.push(this.board.centre(i));
+    for (let i = hex; i >= 0; i = (field.over || field).get(i).from) points.push(this.board.centre(i));
     const [x, z] = this.centre(r);
     points.reverse(); points[0] = [x, z];
     r.steps = field.get(hex).steps; r.hex = hex;
@@ -221,7 +234,7 @@ class HexBattle extends TurnBattle {
   throws(r, prey) {
     if (this.shots.look(r, prey) !== "ready") return false;
     this.target = prey;
-    for (const a of r.soldiers) { a.blows = BLOWS; a.rest = Math.random() * 0.8; }
+    this.load(r);
     this.begin("shoot");
     return true;
   }
