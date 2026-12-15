@@ -19,7 +19,15 @@ Nowy wpis na górze.
 - **`html/`**: mapa polityczna w przeglądarce z tych samych plików co 3DS (`map3d.bin`,
   kafle HT01, `scenario.lua`, `style.lua`): kolory właścicieli, mgła, wybór powiatu
   i prowincji. Dane w `html/data/` (romfs buildu) i `html/seed*/` (`make_m3.py --out`),
-  poza gitem; `?data=seed123` = inna mapa. Serwer: `python -m http.server` w `html/`.
+  poza gitem; `?data=seed123` = inna mapa.
+- **Świat i tury w HTML**: `world/world.lua` i `combat/*.lua` bez zmian w przeglądarce przez
+  fengari (Lua w JS, MIT, `html/vendor/`; liczby 32-bitowe jak na 3DS), most `html/game.lua`
+  (stan jako JSON). 15 tur AI z bitwą: wynik identyczny z Lua 5.4 (lupa). Sąsiedztwo
+  powiatów i ich środki liczy `html/world.js` z tekstury numerów (jak main.c w m3z-pawn6).
+  Start bohatera Order i skarbiec zgodne ze zrzutem h20 z Azahara. Tarcze zamiast sprajtów.
+  `world.lua`: sąsiedzi w `W.ai_diplomacy` w stałej kolejności (było `pairs` po zbiorze —
+  wybór wojny AI mógł wyjść inaczej na różnych maszynach).
+  Serwer: `python -m http.server` w `HeroesDS/`, strona `/html/`.
 
 ## 2026-11-03 — Glyph test: bitwa C4 bez sprajtów (HTML/JS)
 

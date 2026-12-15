@@ -730,17 +730,19 @@ function W.ai_step(st, h)
   end
 end
 
--- The realms whose counties touch realm f's
+-- The realms whose counties touch realm f's, in their order (a list: pairs over a set
+-- goes in no fixed order, and the computer's choice of a war must be the same everywhere)
 local function neighbours(st, f)
-  local out = {}
+  local set, out = {}, {}
   for _, cty in ipairs(st.map.counties) do
     if cty.owner == f then
       for _, n in ipairs(cty.next) do
         local o = st.map.counties[n + 1].owner
-        if o >= 0 and o ~= f then out[o] = true end
+        if o >= 0 and o ~= f and not set[o] then set[o] = true; out[#out + 1] = o end
       end
     end
   end
+  table.sort(out)
   return out
 end
 
@@ -751,10 +753,10 @@ function W.ai_diplomacy(st)
   for f = 0, #st.map.realms - 1 do
     if f ~= st.player and not st.map.realms[f + 1].city then
       local warring, best, target = false, W.AI_WAR - 1, nil
-      for o in pairs(neighbours(st, f)) do
+      for _, o in ipairs(neighbours(st, f)) do
         if W.at_war(st, f, o) then warring = true end
       end
-      for o in pairs(neighbours(st, f)) do
+      for _, o in ipairs(neighbours(st, f)) do
         -- a bad name (H19) draws wars: the hostility counts more
         local h = W.relation(st, f, o).hostility
           + math.max(0, st.dip.reputation - W.reputation(st, o)) // st.dip.bad_name
