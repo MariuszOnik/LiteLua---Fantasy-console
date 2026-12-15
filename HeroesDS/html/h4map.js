@@ -94,6 +94,17 @@ class HexGrid {
     this.cols = Math.ceil(side / width) + 1; this.rows = Math.ceil(side / this.step) + 1;
     this.kinds = new Uint8Array(this.cols * this.rows);
     for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) this.kinds[y * this.cols + x] = this.judge(x, y);
+    // an object smaller than a hex still takes the hex its footprint's middle is in
+    for (const o of map.objects) {
+      const p = map.pictures[o.name] || { rows: 1, cols: 1 };
+      let solid = false, tree = false;
+      for (let r = 0; r < p.rows; r++) for (let c = 0; c < p.cols; c++) {
+        const i = map.at.get((o.row + r) * 1000 + o.col + c);
+        if (i !== undefined && "#!".includes(map.solid[i])) { solid = true; tree = tree || map.trees.has(i); }
+      }
+      const h = solid && this.find(o.col + p.cols / 2, o.row + p.rows / 2);
+      if (h && (h[2] === HEX.open || h[2] === HEX.rough)) this.kinds[h[1] * this.cols + h[0]] = tree ? HEX.forest : HEX.blocked;
+    }
   }
 
   centre(x, y) {

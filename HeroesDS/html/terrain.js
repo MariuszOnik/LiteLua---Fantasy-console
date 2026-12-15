@@ -46,7 +46,7 @@ const GRID_FS = `#version 300 es
     vec2 du = vec2(dFdx(p.x), dFdy(p.x)), dv = vec2(dFdx(p.y), dFdy(p.y));
     clipMap(ground);
     color = vec4(0.0);
-    if (show.y == 1) {
+    if (show.y == 1 && show.z == 0) {
       uint k = texelFetch(solid, ivec2(floor(ground)), 0).r;
       if (k == 1u) over(vec3(0.05, 0.1, 0.95), 0.6);
       if (k == 2u) over(vec3(1.0, 0.0, 0.0), 0.6);
@@ -71,12 +71,15 @@ const GRID_FS = `#version 300 es
           vec2 s = vec2(cos(float(i) * 1.0471976), sin(float(i) * 1.0471976));
           px = min(px, (hexGrid.z * 0.5 - abs(dot(m, s))) / max(length(du * s.x + dv * s.y), 1e-5));
         }
+        // the ground keeps its own colours; what a hex is shows only with the collisions on
+        if (show.y == 1) {
         if (k == 2u) over(vec3(1.0, 0.65, 0.1), 0.28);
         if (k == 3u) over(vec3(0.1, 0.6, 0.1), 0.35);
         if (k == 4u) over(vec3(0.1, 0.25, 1.0), 0.38);
         if (k == 5u) over(vec3(0.95, 0.1, 0.05), 0.42);
+        }
         if (h == hover) over(vec3(1.0), 0.25);
-        over(vec3(1.0, 0.97, 0.8), 0.7 * clamp(1.5 - px, 0.0, 1.0));
+        over(vec3(1.0, 0.97, 0.8), (k >= 4u ? 0.2 : 0.7) * clamp(1.5 - px, 0.0, 1.0));   // closed: faint
       }
     }
     if (color.a == 0.0) discard;
@@ -111,7 +114,7 @@ class TerrainView {
     if (!gl) throw new Error("Ta przeglądarka nie ma WebGL2");
     this.cam = { x: 76, z: 76, scale: 1, yaw: H4_YAW, pitch: 38 * Math.PI / 180, ortho: true };
     this.show = { cells: false, solid: false, hexes: false };
-    this.hexWidth = 64 / PX; this.hover = [-1, -1];
+    this.hexWidth = 128 / PX; this.hover = [-1, -1];
     this.FOV = 35 * Math.PI / 180;
     this.ground = this.program(GROUND_VS, GROUND_FS);
     this.grid = this.program(GROUND_VS, GRID_FS);
