@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>HeroesDS — teren H4 w 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05050a; color: #3a2614; font: 14px Georgia, serif; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+  #panel { position: absolute; top: 8px; right: 8px; width: 235px; background: #ead9b0; border: 3px solid #6b4a26;
+           box-shadow: 0 2px 10px #000a; padding: 8px 12px 10px; border-radius: 3px; }
+  #panel h2 { margin: 0 0 4px; font-size: 17px; }
+  #panel label { display: block; margin: 3px 0; cursor: pointer; }
+  #panel kbd { float: right; color: #7a5e3c; font: 12px monospace; }
+  button { font: 13px Georgia, serif; background: #c9ab74; border: 1px solid #6b4a26; border-radius: 3px; padding: 3px 9px;
+           cursor: pointer; color: #2a1a0c; width: 100%; margin: 4px 0; }
+  button:hover { background: #dcc08a; }
+  input[type=range] { width: 100%; margin: 0; }
+  #under { border-top: 1px solid #b89a6a; margin-top: 8px; padding-top: 6px; font-size: 12px; min-height: 62px; }
+  #help { font-size: 11px; color: #7a5e3c; margin-top: 4px; }
+  #error { position: absolute; left: 20px; top: 20px; max-width: 600px; color: #ffb0a0; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="panel">
+  <h2 id="name">Wczytywanie…</h2>
+  <button id="view"></button>
+  <label><input type="checkbox" id="cells"> romby (pola edytora) <kbd>G</kbd></label>
+  <label><input type="checkbox" id="solid"> kolizje jak w edytorze <kbd>K</kbd></label>
+  <label><input type="checkbox" id="hexes"> heksy bitwy <kbd>H</kbd></label>
+  <label>szerokość heksa: <span id="hexPx"></span> px <input type="range" id="hexWidth" min="48" max="160" step="8" value="64"></label>
+  <div id="under"></div>
+  <div id="help">lewy: przesuń · kółko: zoom · 1: skala 1:1<br>w perspektywie prawy: wychylenie kamery</div>
+</div>
+<div id="error"></div>
+<script src="gl3d.js"></script>
+<script src="h4map.js"></script>
+<script src="terrain.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const mapName = params.get("mapa") || "test", mapUrl = `data/maps/${encodeURIComponent(mapName)}.json`;
+const LAYERS = ["cells", "solid", "hexes"];
+let view, stamp = null, dirty = false;
+
+function redraw() {
+  if (dirty) return;
+  dirty = true;
+  requestAnimationFrame(() => { dirty = false; view.draw(); });
+}
+
+function labels() {
+  $("view").textContent = view.cam.ortho ? "Kamera: Heroes IV (B: perspektywa)" : "Kamera: perspektywa (B: Heroes IV)";
+  for (const k of LAYERS) $(k).checked = view.show[k];
+  $("hexPx").textContent = $("hexWidth").value;
+}
+
+// start over the painted part of the map: the middle of everything that is not plain ground
+function lookAtWork(map) {
+  let x = 0, z = 0, n = 0;
+  const add = (r, c) => { x += c + 0.5; z += r + 0.5; n++; };
+  for (const [i] of map.overlays) add(...map.order[i]);
+  for (const o of map.objects) add(o.row, o.col);
+  view.cam.x = n ? x / n : map.size / 2; view.cam.z = n ? z / n : map.size / 2;
+  view.clamp();
+}
+
+async function loadMap(first) {
+  const res = await fetch(mapUrl, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Brak mapy „${mapName}”.\nZrób ją: python tools/make_web_terrain.py <mapa.h4c>`);
+  stamp = res.headers.get("Last-Modified");
+  const map = new H4Map(await res.json());
+  await view.setMap(map, "data/objects/");
+  if (first) lookAtWork(map);
+  $("name").textContent = mapName + ".h4c";
+  redraw();
+}
+
+function under(e) {
+  const p = view.pick(e.offsetX, e.offsetY), m = view.map;
+  const i = p ? m.cell(p[0], p[1]) : undefined, old = view.hover + "";
+  view.hover = [-1, -1];
+  if (i === undefined) $("under").textContent = "";
+  else {
+    const [r, c] = m.order[i], h = view.hexes.find(p[0], p[1]);
+    const solid = { ".": "wolne", "~": "woda", "#": "zablokowane", "!": "wejście" }[m.solid[i]];
+    $("under").innerHTML = `wiersz ${r}, kolumna ${c}: ${TERRAIN_PL[m.cells[i * 3]]}<br>wysokość ${Math.round(m.heightAt(p[0], p[1]))}, pole ${solid}` +
+      (h ? `<br>heks ${h[0]}, ${h[1]}: ${HEX_PL[h[2]]}` : "");
+    if (h) view.hover = [h[0], h[1]];
+  }
+  if (view.show.hexes && old !== view.hover + "") redraw();
+}
+
+function controls() {
+  const cv = view.canvas;
+  let drag = null;
+  const toggle = (k) => { view.show[k] = !view.show[k]; labels(); redraw(); };
+  const swap = () => { view.cam.ortho = !view.cam.ortho; labels(); redraw(); };
+  $("view").onclick = swap;
+  for (const k of LAYERS) $(k).onchange = () => toggle(k);
+  $("hexWidth").oninput = () => { view.setHexWidth($("hexWidth").value / PX); view.show.hexes = true; labels(); redraw(); };
+  cv.oncontextmenu = (e) => e.preventDefault();
+  cv.onpointerdown = (e) => { drag = { b: e.button, x: e.offsetX, y: e.offsetY }; cv.setPointerCapture(e.pointerId); };
+  cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+  cv.onpointermove = (e) => {
+    if (!drag) return under(e);
+    const c = view.cam;
+    if (drag.b === 0) {
+      const a = view.plane(drag.x, drag.y), b = view.plane(e.offsetX, e.offsetY);
+      if (a && b) { c.x += a[0] - b[0]; c.z += a[1] - b[1]; }
+    } else if (!c.ortho) { c.yaw -= (e.offsetX - drag.x) * 0.004; c.pitch += (e.offsetY - drag.y) * 0.004; }
+    drag.x = e.offsetX; drag.y = e.offsetY;
+    view.clamp(); view.matrices(); redraw();
+  };
+  cv.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const a = view.plane(e.offsetX, e.offsetY);
+    view.cam.scale *= Math.exp(-e.deltaY * 0.0012);
+    view.clamp(); view.matrices();
+    const b = view.plane(e.offsetX, e.offsetY);
+    if (a && b) { view.cam.x += a[0] - b[0]; view.cam.z += a[1] - b[1]; }
+    view.clamp(); view.matrices(); redraw();
+  }, { passive: false });
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (k === "b") swap(); else if (k === "g") toggle("cells"); else if (k === "k") toggle("solid");
+    else if (k === "h") toggle("hexes"); else if (k === "1") { view.cam.scale = 1; redraw(); }
+  });
+  window.addEventListener("resize", () => { view.resize(); redraw(); });
+}
+
+(async () => {
+  view = new TerrainView($("gl"));
+  view.resize();
+  await view.loadTerrain("data/terrain/");
+  for (const k of LAYERS) view.show[k] = params.has(k);
+  view.cam.ortho = params.get("rzut") !== "3d";
+  await loadMap(true);
+  labels(); controls();
+  document.title += " — " + mapName;
+  // the map saved in the editor (make_web_terrain.py --watch exports it): show it at once
+  setInterval(async () => {
+    try {
+      const res = await fetch(mapUrl, { method: "HEAD", cache: "no-store" });
+      if (res.ok && res.headers.get("Last-Modified") !== stamp) await loadMap(false);
+    } catch (e) { console.warn("map check", e); }
+  }, 1500);
+})().catch((e) => { $("error").textContent = e.message; console.error(e); });
+</script>
+</body>
+</html>

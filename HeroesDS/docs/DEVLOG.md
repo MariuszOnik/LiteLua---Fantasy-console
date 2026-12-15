@@ -34,6 +34,12 @@ Nowy wpis na górze.
   obrót, N: północ, kółko: zoom do kursora, przeciąganie trzyma punkt mapy pod kursorem.
   Nazwy, tarcze bohaterów (na drzewcach) i trasy AI rzutowane na warstwę 2D; klik i marsz
   przez promień do płaszczyzny. `?rzut=3d` — start w perspektywie.
+- **Teren H4 w 3D** (`html/teren.html`): siatka z wysokości mapy `.h4c`, warstwy pola (teren,
+  przejścia przez maski, drogi) składa GPU w kolejności z pliku — zmiana pola nie wymaga
+  nowego obrazka. Rzut H4 = kamera 45°/30° bez perspektywy (pole 64×32 px, jednostka
+  wysokości 1 px). Obiekt = obrazek zwrócony do kamery, cień rozłożony na ziemi. Heks bierze
+  rodzaj z 7 punktów (środek liczony podwójnie): połowa wagi wody / blokady = zamknięty.
+  Kolizje zgodne ze zrzutem edytora (`test.h4c`: jezioro, kopalnia).
 - **Jednostki z gry w przeglądarce**: `tools/make_web_units.py` (GOG Data -> `html/data/units/`,
   poza gitem): każdy stan (`wait`, `fidget`, `pre/walk/postwalk`, `melee` (+`_up`, `_down`),
   `ranged`, `flinch`, `die`) w 6 kierunkach heksów, pełna alfa, cienie, atlas PNG +

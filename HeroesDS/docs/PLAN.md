@@ -25,7 +25,13 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   prędkość 150, klatka = 100/(fps×150) s, idle z fazą id×0,37 s + fidget, dźwięk stanu na
   starcie, kroki w pętli niezależnej od klatek (tak też „rozjeżdża się” w oryginale —
   dźwięki nagrano pod 100). Decyzja Mańka: nie poprawiamy, zostaje jak w silniku.
-- **Następny krok: bitwa na heksach w HTML** — `combat/*.lua` przez fengari (W.fight
+- **Teren H4 w prawdziwym 3D (`html/teren.html`, `terrain.js`, `h4map.js`)**: mapy rysuje się
+  w edytorze gry, `python tools/make_web_terrain.py <mapa.h4c> --watch` eksportuje je przy
+  każdym zapisie, strona (`?mapa=<nazwa>`) odświeża się sama. Kamera H4 (1:1 z edytorem) albo
+  perspektywa (B); nakładki: romby (G), kolizje jak w edytorze (K), heksy bitwy (H, szerokość
+  do wyboru). Brak: mosty (woda pod mostem blokuje), animacje obiektów, poziom podziemi,
+  własne malowanie (dobór masek przejść — kiedyś; kodu edytora nie ma ani w odzysku, ani w homm4-mac).
+- **Następny krok: bitwa na heksach w HTML, na tym terenie** — `combat/*.lua` przez fengari (W.fight
   by_hand w korutynie: yield begin/ask/events/over), pole `battlefields/river.lua`,
   jednostki i dźwięki z `html/data/units`, ruch jak CombatDirector (prewalk/walk/postwalk).
 - Potem: bohaterowie na koniach (adv_actor; zła nazwa `life_might_male` w eksporcie),
