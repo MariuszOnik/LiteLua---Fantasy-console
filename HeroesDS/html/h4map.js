@@ -14,8 +14,11 @@ const WET = new Set([0, 3, 9]);                   // soft shores: water, swamp, 
 
 // hex kinds of combat/hex.lua, as codes for the shader
 const HEX = { out: 0, open: 1, rough: 2, forest: 3, water: 4, blocked: 5 };
-const HEX_PL = ["poza mapą", "wolny", "trudny (koszt ×2)", "las (koszt ×2, osłona)", "woda", "zablokowany"];
-const HEX_ROUGH = new Set([2, 3]);                // rough ground and swamp are slow
+const HEX_PL = ["poza mapą", "wolny", "trudny", "las (osłona)", "woda", "zablokowany"];
+// what a step costs on the terrains above: Heroes IV's, the game's manual, page 30 (rivers: as a
+// swamp); nobody is slowed on the ground of his home, or on a road
+const GROUND_COST = { 2: 1.25, 3: 2, 4: 1.25, 5: 1.75, 6: 1.5, 9: 2, 10: 2, 11: 2 };
+const HOME = { life: 1, nature: 1, order: 5, chaos: 3, might: 2, death: 4 };
 
 // the same choices as tools/h4mapview.py: terrain_file, overlay_set
 const patchAlt = (r, c) => (Math.floor(r / 10) + Math.floor(c / 10)) % 2 + 1;
@@ -89,6 +92,9 @@ class H4Map {
     return fx + fz <= 1 ? t + (ri - t) * fx + (l - t) * fz : b + (l - b) * (1 - fx) + (ri - b) * (1 - fz);
   }
 
+  // the terrain of a cell (TERRAIN_PL), -1 a road
+  groundAt(i) { return this.cells[i * 3 + 2] ? -1 : this.cells[i * 3]; }
+
   // what a point of the ground is for a battle
   kindAt(x, z) {
     const i = this.cell(x, z);
@@ -97,7 +103,7 @@ class H4Map {
     if (s === "~") return HEX.water;
     if (this.trees.has(i)) return HEX.forest;
     if (s === "#" || s === "!") return HEX.blocked;
-    return HEX_ROUGH.has(this.cells[i * 3]) ? HEX.rough : HEX.open;
+    return this.groundAt(i) in GROUND_COST ? HEX.rough : HEX.open;
   }
 }
 
@@ -127,6 +133,17 @@ class HexGrid {
   centre(x, y) {
     const u = this.u0 + (x + (y & 1) / 2) * this.width, v = this.v0 + y * this.step;
     return [(v + u) / Math.SQRT2, (v - u) / Math.SQRT2];
+  }
+
+  // the terrain most of a hex has, -1 a road
+  ground(x, y) {
+    const [cx, cz] = this.centre(x, y), count = new Map();
+    for (let i = -1; i < 6; i++) {
+      const a = (i * 60 + 30) * Math.PI / 180, d = i < 0 ? 0 : this.width / Math.sqrt(3) * 0.6, u = Math.cos(a) * d, v = Math.sin(a) * d;
+      const j = this.map.cell(cx + (v + u) / Math.SQRT2, cz + (v - u) / Math.SQRT2), t = j === undefined ? null : this.map.groundAt(j);
+      if (t !== null) count.set(t, (count.get(t) || 0) + (i < 0 ? 2 : 1));
+    }
+    return count.size ? [...count].sort((a, b) => b[1] - a[1])[0][0] : 1;
   }
 
   // seven points: the middle (counts twice) and six more than half way to the corners; a hex

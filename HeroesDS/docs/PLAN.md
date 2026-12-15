@@ -51,7 +51,7 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
 - **Morale (`MORALE` w `battle.js`)**: spada od strat, szarży, flanki, tyłów i ucieczki sąsiada; przy zerze
   pułk ucieka, raz może wrócić (40), inaczej schodzi z pola. Wygrywa strona, której ktoś jeszcze walczy.
 - **Heksy (`?tryb=heksy`, `html/hexbattle.js`)**: pułk = heks, zwrot w jedną z 6 stron (3 heksy przodu,
-  2 flanki, 1 tył), plansza 10×7 wycięta z mapy. Ruch 3 (trudny teren, las i stromizna +1), wejście przed
+  2 flanki, 1 tył), plansza 10×7 wycięta z mapy. Ruch 3; koszt terenu z instrukcji H4, s. 30 (skały i lawa 1,25, piach 1,5, śnieg 1,75, bagno 2; teren rodzimy i droga 1), las i stromizna +1, wejście przed
   front wroga zatrzymuje; szarża od 2 heksów; kusze 5, topory 2 heksy (z góry +1/+2); las osłania od
   pocisków; uderzony pułk obraca się do napastnika. Równowaga nieustawiona: ocenia Maniek.
 - **Maniek wybrał heksy (15.12): „heksy najlepsze”.** Sterowanie: mysz w części heksa wybiera zwrot po ruchu
@@ -94,7 +94,7 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   wróg obok nie pozwala, punkty na całą bitwę. Siła i koszty z H4. Komputer waży czary w `bestSpell`. Dane i animacje:
   `tools/make_web_spells.py`. Brakuje: reszty czarów istot (Klątwa, Trucizna, Rozmycie, Implozja…), magicznego lustra.
 - **Odwet po zaskoczeniu** (`TACTICS.backFlank/backRear`): uderzony z boku oddaje ×0,75, od tyłu ×0,5 (suwaki).
-- **Las i zasadzka** (`hexbattle.js`, zasada `ambush`): kto skończy turę w lesie bez wroga obok, jest niewidoczny
+- **Las i zasadzka** (`hexbattle.js`, zasada `ambush`): bandyci (przełącznik „kryje się w lesie”; od 15.12 tylko oni, decyzja Mańka) po turze skończonej w lesie bez wroga obok są niewidoczni
   (`hidden`; wróg zna tylko `last`, znak „?”). Cios albo strzał z ukrycia (`trap`): ×1,5, −15 morale, bez odwetu. Kto
   wejdzie obok ukrytych, odkrywa ich i staje, a oni zachowują zasadzkę na swoją najbliższą turę. Latający
   i 4. poziom się nie kryją. Komputer gra tak samo: nie widzi ukrytych, szuka tam, gdzie zniknęli, sam też czeka w lesie.

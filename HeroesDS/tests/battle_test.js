@@ -5,7 +5,7 @@ const fs = require("fs"), path = require("path"), vm = require("vm"), assert = r
 const html = path.join(__dirname, "..", "html");
 const ctx = vm.createContext({ console, Math });
 for (const f of ["h4map.js", "regiment.js", "heroes.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js", "spells.js"]) vm.runInContext(fs.readFileSync(path.join(html, f), "utf8"), ctx);
-const { H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth, MIXES, HERO, heroNumbers } = vm.runInContext("({ H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth, MIXES, HERO, heroNumbers })", ctx);
+const { H4Map, NavGrid, Regiment, Battle, TurnBattle, CREATURES, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth, MIXES, HERO, heroNumbers } = vm.runInContext("({ H4Map, NavGrid, Regiment, Battle, TurnBattle, CREATURES, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth, MIXES, HERO, heroNumbers })", ctx);
 
 function meadow(closed, size = 48) {
   const mid = (size - 1) / 2, order = [], corners = new Set();
@@ -244,6 +244,7 @@ function hexes(army, closed = () => false, height = null) {
   const wood = (b, ...at) => { for (const [x, y] of at) b.board.kinds[b.board.index(x, y)] = HEX.forest; };
   let b = hexes([[0, "pikeman", 4, 3, 0, 30], [1, "orc", 8, 3, 3, 30], [1, "orc", 8, 0, 3, 30]]), [p, o, o2] = b.regiments;
   b.computer = [false, false]; wood(b, [4, 3]);
+  assert(!b.hides(p), "only who can (bandits)"); p.creature.sneaks = true; assert(b.hides(p)); assert.strictEqual(b.cover(p), HEXES.cover);
   calm(b, p); b.defend(p);
   assert(p.hidden && p.trap && p.last === p.hex);
   while (b.round < 2) b.defend(b.current);
@@ -269,8 +270,10 @@ function hexes(army, closed = () => false, height = null) {
   assert.strictEqual(p.soldiers.length, 30);
   // by Heroes IV's rules nobody hides
   b = hexes([[0, "pikeman", 4, 3, 0, 30], [1, "orc", 8, 3, 3, 30]]); wood(b, [4, 3]); b.useMix({ ambush: "h4" }); b.computer = [false, false];
+  b.regiments[0].creature.sneaks = true;
   calm(b, b.regiments[0]); b.defend(b.regiments[0]); assert(!b.regiments[0].hidden);
   // the computer against itself in the woods, flyers too: everything ends, no two on one hex
+  for (const k in CREATURES) CREATURES[k].sneaks = true;
   let ambushes = 0, hidden = 0, met = 0, rounds = 0;
   for (let n = 0; n < 3; n++) {
     const bird = { key: "bird", many: "Ptaki", hp: 30, dmg: [5, 9], attack: 10, defense: 10, reach: 80, fly: true, move: 5 };
@@ -290,6 +293,18 @@ function hexes(army, closed = () => false, height = null) {
   }
   console.log(`woods: ${ambushes} ambushes, ${met} met by walking in, ${(rounds / 3).toFixed(1)} rounds`);
   assert(ambushes && hidden);
+  for (const k in CREATURES) delete CREATURES[k].sneaks;
+}
+{ // what the ground costs: Heroes IV's numbers, nothing at home or on a road, a hex a turn at least
+  const b = hexes([[0, "pikeman", 1, 3, 0], [1, "orc", 8, 3, 3]]), p = b.regiments[0], { board } = b, way = [2, 3, 4].map((x) => board.index(x, 3));
+  const on = (t) => { for (let i = 0; i < board.kinds.length; i++) board.grounds.set(i, t); return way.map((i) => { const h = b.field(p, 3).get(i); return h ? h.cost : null; }); };
+  b.field(p, 3);
+  assert.deepStrictEqual(on(1), [1, 2, 3]); assert.deepStrictEqual(on(2), [1.25, 2.5, null]); assert.deepStrictEqual(on(3), [2, null, null]);
+  assert.deepStrictEqual(on(6), [1.5, 3, null]); assert.deepStrictEqual(on(-1), [1, 2, 3]);
+  p.creature.alignment = "chaos"; assert.deepStrictEqual(on(3), [1, 2, 3]);
+  board.kinds[way[0]] = HEX.forest; assert.strictEqual(on(3)[0], 2);
+  const map = meadow(() => false); map.cells[map.at.get(24024) * 3] = 5;
+  assert.strictEqual(map.kindAt(24.5, 24.5), HEX.rough); assert.strictEqual(new HexGrid(map, 1).ground(...new HexGrid(map, 1).find(24.5, 24.5)), 5);
 }
 { // orcs run by the computer throw their axes at who is two hexes before them; deeds are told, forecasts hold
   let held = 0;

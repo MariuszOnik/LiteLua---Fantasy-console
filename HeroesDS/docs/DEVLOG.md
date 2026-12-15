@@ -22,6 +22,8 @@ Nowy wpis na górze.
   od tyłu na 30 pikinierów traci średnio 10 zamiast 17.
 - Bohater z gwardią na jednym heksie: 305 bohaterów z portretami z gry, dowodzenie, rany z boku i od tyłu,
   ucieczka z pola, gdy padnie gwardia.
+- Koszty terenu z instrukcji Heroes IV (s. 30), na rodzimym terenie i drodze bez kary. W lesie kryją się już tylko
+  bandyci, osłona przed pociskami została. Muzyka końca grała w kółko (`told` nadpisywał silnik); kula ognia mniejsza.
 - Obrót planszy co 60°; przez las da się przejść (uwaga Mańka: drzewa blokowały heksy), drzewa przed pułkiem bledną.
 - Kronika ruchów, prognoza obrażeń i odwetu, pomoc (H). Orkowie komputera rzucają toporkami: wcześniej atak
   wręcz zawsze wygrywał w ocenie, bo chodzą dalej, niż rzucają.

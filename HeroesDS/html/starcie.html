@@ -532,9 +532,9 @@ function tipHex() {
     const burnt = w.act === "melee" && r.creature.breath && battle.beyond(r, q, w.hex);
     if (burnt) out.push(burnt.creature.fireproof ? `${burnt.creature.many} ${burnt.name}: ogień ich nie rusza` : burnt.side === r.side ? `<b>uwaga: ogień sięgnie też twoich (${burnt.creature.many} ${burnt.name})</b>` : `<b>ogień sięgnie też: ${burnt.creature.many} ${burnt.name}</b>`);
   } else if (w && w.act === "move") {
-    out.push(`ruch: ${w.cost} z ${r.creature.move ?? HEXES.move} pkt`);
-    if (board.kinds[w.hex] === HEX.forest && !r.creature.fly) out.push("las: wejście kosztuje 2 pkt");
-    if (board.kinds[w.hex] === HEX.forest && battle.mix.ambush === "ours" && !battle.hides(r, w.hex)) out.push(r.creature.fly ? "latający nie ukryją się w lesie" : "za wielcy, by się ukryć");
+    out.push(`ruch: ${times(w.cost)} z ${r.creature.move ?? HEXES.move} pkt`);
+    if (!r.creature.fly) out.push(...groundWords(r, w.hex));
+    if (board.kinds[w.hex] === HEX.forest) out.push(`las osłania od pocisków (×${times(HEXES.cover)})`);
     if (battle.hides(r, w.hex)) out.push(battle.foesBeside(w.hex, r.side).some((f) => !f.hidden) ? "las, ale wróg obok nas widzi" : "<b>las: tu się ukryjemy</b>");
   }
   else if (w && w.act === "turn") out.push("obrót w miejscu (za darmo)");
@@ -543,6 +543,15 @@ function tipHex() {
   if (!out.length) return;
   el.innerHTML = out.join("<br>");
   putTip(el, 22, 18);
+}
+
+// what the ground of a hex costs r, and why
+function groundWords(r, hex) {
+  const t = board.ground(hex), cost = battle.groundCost(r, hex), usual = HEXES.ground ? GROUND_COST[t] || 1 : 1, out = [];
+  const name = t < 0 ? "droga" : TERRAIN_PL[t];
+  out.push(cost > 1 ? `${name}: krok kosztuje ${times(cost)}` : usual > 1 ? `${name}: ich rodzimy teren, bez kary` : name);
+  if (board.kinds[hex] === HEX.forest && HEXES.wood) out.push(`las: +${times(HEXES.wood)}`);
+  return out;
 }
 
 // what a spell would do, on the regiment or the hex under the mouse
@@ -599,7 +608,7 @@ function drawVisions(g) {
     } else {
       const age = v.age - v.flight, n = meta.anim ? Math.floor(age * 1000 / meta.anim.ms) : 0;
       g.translate(b[0], b[1] - hex * (v.key === "lightning" ? 0 : v.key === "fireball" ? 0.25 : 0.3));
-      if (meta.anim) { if (n < meta.anim.frames.length * (v.key === "lightning" ? 2 : 1)) still(v, v.key, meta.anim, n % meta.anim.frames.length, hex / (v.key === "fireball" ? 80 : v.key === "lightning" ? 170 : 105)); }
+      if (meta.anim) { if (n < meta.anim.frames.length * (v.key === "lightning" ? 2 : 1)) still(v, v.key, meta.anim, n % meta.anim.frames.length, hex / (v.key === "fireball" ? 130 : v.key === "lightning" ? 170 : 105)); }
       else if (age < 0.45) {                      // the fist and the bolt have no pictures for it: a flash
         const size = hex * (0.25 + age), c = g.createRadialGradient(0, 0, 0, 0, 0, size), tone = v.key === "ice" ? "170,220,255" : "255,225,150";
         c.addColorStop(0, `rgba(${tone},${0.9 * (1 - age / 0.45)})`); c.addColorStop(1, `rgba(${tone},0)`);
@@ -919,7 +928,7 @@ function help() {
   const was = paused;
   pause(true);
   el.onclose = () => { if (!was) pause(false); };
-  const t = battle.tactics, x = times, row = (a, b) => `<dt>${a}</dt><dd>${b}</dd>`, off = " <i>(w tych zasadach wyłączone)</i>";
+  const t = battle.tactics, x = times, ground = (k) => 1 + (GROUND_COST[k] - 1) * HEXES.ground, row = (a, b) => `<dt>${a}</dt><dd>${b}</dd>`, off = " <i>(w tych zasadach wyłączone)</i>";
   el.innerHTML = `<button id="bookX">Zamknij (H)</button><h2>Pomoc</h2><div class="cols"><section>
   <h3>Skąd i jak bijesz${t ? "" : off}</h3><dl>
   ${row("przód", "Trzy heksy, na które pułk patrzy (gruba linia, strzałka ikony). Zwykłe obrażenia.")}
@@ -937,9 +946,10 @@ function help() {
   ${row("broń się", `Obrona ×${x(BLOW.guard)} do następnej tury pułku.`)}
   ${row("czekaj", "Pułk ruszy później w tej samej rundzie.")}
   ${row("strzał", "Nie da się strzelać, gdy wróg stoi obok. Las osłania: obrażenia ×" + x(HEXES.cover) + ".")}
-  ${row("las, trudny teren, stromizna", "Wejście kosztuje punkt ruchu więcej. Obok wroga trzeba się zatrzymać.")}</dl>
+  ${row("teren", `Ile kosztuje krok (jak w Heroes IV): trawa, ziemia i droga 1; skały i lawa ${x(ground(2))}; piach ${x(ground(6))}; śnieg ${x(ground(5))}; bagno ${x(ground(3))}. Na rodzimym terenie bez kary: Życie i Natura trawa, Porządek śnieg, Chaos bagno, Moc skały, Śmierć lawa. Latających teren nie spowalnia.`)}
+  ${row("las, stromizna", `Las +${x(HEXES.wood)}, stromizna +${x(HEXES.climb)} pkt ruchu. Obok wroga trzeba się zatrzymać.`)}</dl>
   <h3>Zasadzka${battle.mix.ambush === "ours" && mode === "hexes" ? "" : off}</h3><dl>
-  ${row("w ukryciu", "Pułk, który skończył turę w lesie bez wroga obok, znika. Wróg wie tylko, gdzie wszedł (znak „?”). Nie kryją się latający i jednostki 4. poziomu.")}
+  ${row("w ukryciu", "Pułk, który skończył turę w lesie bez wroga obok, znika. Wróg wie tylko, gdzie wszedł (znak „?”). Umieją to tylko bandyci (w piaskownicy: „kryje się w lesie”).")}
   ${row("z zasadzki", `Pierwszy atak albo strzał z ukrycia: obrażenia ×${x(HEXES.ambush)}, cel traci ${MORALE.ambush} morale i nie oddaje.`)}
   ${row("wykryci", "Kto wejdzie na heks obok ukrytych, odkrywa ich i musi stanąć. Wykryci mogą jeszcze w swojej najbliższej turze uderzyć z zasadzki.")}</dl>
   <h3>Bohater</h3><dl>
@@ -1033,8 +1043,8 @@ function drawShields(g) {
 function report() {
   const own = alive(0), orcs = alive(1), men = (side) => alive(side).reduce((s, r) => s + r.soldiers.length, 0);
   const end = !orcs.length || !own.length;
-  if (end && !battle.told) {
-    battle.told = true;
+  if (end && !battle.fanfare) {               // once a battle
+    battle.fanfare = true;
     if ($("sound").value !== "off") playFile(own.length ? "win" : "lose", 0.5);
     results[mode] = `${own.length ? "wygrana, zostało " + men(0) : "przegrana, wrogów " + men(1)}; ${Math.round(clock)} s, rozkazów ${orders}, ${mode !== "live" ? "rund " + battle.round : "pauz " + pauses}`;
   }

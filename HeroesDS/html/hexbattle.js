@@ -3,11 +3,12 @@
 // its flanks, the last one its rear. The men still walk, strike and shoot one by one
 // (battle.js); the hexes say who may go where, and from where he strikes.
 //
-// - rough ground, forest and a steep climb cost a point more; who steps before a foe stops;
+// - the ground costs what it does in Heroes IV (h4map.js, GROUND_COST), forest and a steep climb
+//   a point more; who steps before a foe stops;
 // - a run of two hexes is a charge; pikes that did not move stop one from the front;
 // - the struck regiment strikes back once a round, then turns to face who struck it;
 // - a dragon's fire reaches the hex behind the one it strikes, whoever stands there;
-// - who ends its turn in a forest with no foe beside it is hidden (mix.ambush): the other side
+// - bandits (creature.sneaks) who end their turn in a forest with no foe beside them are hidden (mix.ambush): the other side
 //   does not know where it is, only where it went in. Who walks next to it finds it and stops.
 //   Its next blow or shot is an ambush: harder, frightening and not answered. The computer
 //   plays by the same rules, and looks for the hidden where it saw them last;
@@ -17,6 +18,7 @@
 const HEXES = {
   cells: 7,                                       // of Heroes IV in a hex: moves and ranges are divided by it
   move: 3, flight: 4, steep: 30,                  // points a turn; H4 height units between two middles
+  ground: 1, wood: 1, climb: 1,                   // how much of the terrain's cost counts; more for a forest, for a climb
   run: 2,                                         // hexes to a charge
   shoot: { crossbowman: 5, orc: 2 },
   higher: 25, highest: 60,                        // one and two hexes further from so much higher
@@ -61,6 +63,12 @@ class HexBoard {
     return new HexBoard(nav, grid, best.x0, best.y0, cols, rows);
   }
 
+  // its terrain (HexGrid.ground), worked out once
+  ground(i) {
+    this.grounds = this.grounds || new Map();
+    if (!this.grounds.has(i)) this.grounds.set(i, this.grid.ground(...this.xy(i)));
+    return this.grounds.get(i);
+  }
   index(x, y) { return (this.y0 + y) * this.grid.cols + this.x0 + x; }
   xy(i) { return [i % this.grid.cols, Math.floor(i / this.grid.cols)]; }
   centre(i) { return this.grid.centre(...this.xy(i)); }
@@ -126,7 +134,7 @@ class HexBattle extends TurnBattle {
   // ---- hidden in a forest. hidden: not seen by the foes; trap: its blow this turn is an ambush;
   // last: the hex where it was seen last
   unseen(q, side) { return q.side !== side && !!q.hidden; }
-  hides(r, hex = r.hex) { return this.mix.ambush === "ours" && !r.creature.fly && r.creature.level !== 4 && this.board.kinds[hex] === HEX.forest; }
+  hides(r, hex = r.hex) { return this.mix.ambush === "ours" && !!r.creature.sneaks && this.board.kinds[hex] === HEX.forest; }
   bonus(r, ranged) { return super.bonus(r, ranged) * (r === this.current && r.trap ? HEXES.ambush : 1); }
   apart(r, q) { return this.board.far(r.hex, q.hex) <= HERO.near; }
   reveal(q) { if (q.hidden) { q.hidden = false; this.events.push({ kind: "tactic", r: q, name: "found" }); } }
@@ -160,9 +168,12 @@ class HexBattle extends TurnBattle {
   }
 
   // ---- ground
-  cost(i, j) {
-    const k = this.board.kinds[j];
-    return 1 + (k === HEX.rough || k === HEX.forest ? 1 : 0) + (this.board.height(j) - this.board.height(i) > HEXES.steep ? 1 : 0);
+  groundCost(r, hex) {
+    const t = this.board.ground(hex);
+    return HOME[r.creature.alignment] === t ? 1 : 1 + ((GROUND_COST[t] || 1) - 1) * HEXES.ground;
+  }
+  cost(i, j, r) {
+    return this.groundCost(r, j) + (this.board.kinds[j] === HEX.forest ? HEXES.wood : 0) + (this.board.height(j) - this.board.height(i) > HEXES.steep ? HEXES.climb : 0);
   }
   // a hex a standing foe of `side` looks at
   watched(i, side) {
@@ -180,7 +191,7 @@ class HexBattle extends TurnBattle {
       for (const j of this.board.around(i)) {
         if (!this.board.open(j) || taken(j)) continue;
         // always one hex at least, whatever the ground
-        const cost = h.cost + this.cost(i, j);
+        const cost = h.cost + this.cost(i, j, r);
         if ((cost > points && !(i === r.hex && points >= 1)) || (out.has(j) && out.get(j).cost <= cost)) continue;
         out.set(j, { cost, from: i, steps: h.steps + 1 });
         if (!open.includes(j)) open.push(j);

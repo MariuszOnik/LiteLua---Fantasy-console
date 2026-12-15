@@ -28,6 +28,7 @@ const ABILITY_WORKS = {
   shoots_twice: "strzela dwa razy więcej", long_weapon: "stojąc przodem, zatrzymuje szarżę", charging: "szarża o 0,6 mocniejsza",
   spellcaster: "czaruje zamiast walczyć (na heksach)", magic_resistance: "czary działają słabiej albo wcale", magic_immunity: "wrogie czary nic mu nie robią",
   undead: "nie zna strachu, nie ucieka", mechanical: "nie zna strachu, nie ucieka", elemental: "nie zna strachu, nie ucieka",
+  stealth: "kończąc turę w lesie, znika; bije z zasadzki (na heksach)",
   unlimited_shots: "nie kończą się pociski",
   breath_attack: "ogień ogarnia kilku żołnierzy naraz i pułk na heksie za celem — także swój", arc_breath_attack: "ogień ogarnia kilku żołnierzy naraz i pułk na heksie za celem — także swój",
   fire_resistance: "od zionięcia połowa obrażeń, a stojąc za celem — żadne",
@@ -37,7 +38,7 @@ const ABILITY_WORKS = {
 const FIELDS = [["count", "ilu w pułku", 1, 60], ["hp", "życie", 1, 999], ["dmg0", "obrażenia od", 0, 500], ["dmg1", "obrażenia do", 0, 500], ["attack", "atak", 1, 99],
   ["defense", "obrona", 1, 99], ["go", "ruch (pola H4)", 1, 150], ["speed", "szybkość (kolejność)", 0, 20], ["shots", "strzały", 0, 100], ["far", "zasięg (pola H4)", 0, 150],
   ["morale", "premia morale", -10, 10], ["luck", "szczęście", -10, 10], ["mana", "punkty czarów", 0, 200], ["power", "siła czarów", 0, 500]];
-const SWITCHES = [["fly", "lata"], ["brace", "zatrzymuje szarżę"], ["fearless", "nie ucieka"], ["noAnswer", "bez odwetu"], ["shy", "strzelec (słaby wręcz)"], ["twice", "bije dwa razy"], ["breath", "zieje ogniem"]];
+const SWITCHES = [["fly", "lata"], ["brace", "zatrzymuje szarżę"], ["fearless", "nie ucieka"], ["noAnswer", "bez odwetu"], ["shy", "strzelec (słaby wręcz)"], ["twice", "bije dwa razy"], ["breath", "zieje ogniem"], ["sneaks", "kryje się w lesie"]];
 
 // what the sandbox shows and keeps of a creature: the numbers above, as the game has them
 function gameNumbers(c) {
@@ -48,7 +49,7 @@ function gameNumbers(c) {
     morale: 0, luck: 0, mana: c.spell_points || 0, power: c.spell_power || 0,
     far: !shoots ? 0 : has("short_range") ? 14 : 28 + (has("long_range", "no_ranged_penalties") ? 7 : 0) + (has("siege_machine") ? 7 : 0),
     fly: has("flying"), brace: has("long_weapon"), fearless: has("undead", "mechanical", "elemental"), noAnswer: has("no_retaliation"),
-    shy: shoots && !has("normal_melee"), twice: has("strikes_twice"), breath: has("breath_attack", "arc_breath_attack"),
+    shy: shoots && !has("normal_melee"), twice: has("strikes_twice"), breath: has("breath_attack", "arc_breath_attack"), sneaks: has("stealth"),
   };
 }
 
@@ -62,7 +63,7 @@ function battleCreature(key, c, n) {
   if (!n.breath) { abilities.delete("breath_attack"); abilities.delete("arc_breath_attack"); } else if (!has("arc_breath_attack")) abilities.add("breath_attack");
   const out = { key, abilities, level: c.level, alignment: c.alignment, dice: dmg, spirit: n.morale, luck: n.luck, mana: n.mana, power: n.power, resist: c.magic_resistance || 0, one: c.name, many: capital(c.plural), hp: n.hp, dmg: n.shy && n.shots ? dmg.map((v) => v / 2) : dmg, attack: n.attack, defense: n.defense,
     reach: 80, move: Math.min(12, inHexes(n.go)), speed: n.speed, hexes: inHexes(n.far), fly: n.fly, brace: n.brace, fearless: n.fearless, noAnswer: n.noAnswer, shy: n.shy && n.shots > 0,
-    twice: n.twice, breath: n.breath, fireproof: has("fire_resistance"), shootsTwice: has("shoots_twice"), always: has("unlimited_retaliation"), charging: has("charging"), short: c.short, long: c.long };
+    twice: n.twice, breath: n.breath, sneaks: n.sneaks, fireproof: has("fire_resistance"), shootsTwice: has("shoots_twice"), always: has("unlimited_retaliation"), charging: has("charging"), short: c.short, long: c.long };
   if (n.shots > 0 && n.far > 0) out.shoot = { range: n.far / 7 * 5.7, dmg, shots: has("unlimited_shots") ? Infinity : n.shots, salvo: n.shy ? Infinity : 2,
     speed: c.missile === "axe" ? 8 : 15, reload: n.shy ? 2.6 : 1, look: MISSILE_LOOK[c.missile] || "bolt" };
   return out;
@@ -75,7 +76,7 @@ const RULES = [
   [TACTICS, "backFlank", "odwet po ciosie z boku ×", 0, 1, 0.05], [TACTICS, "backRear", "odwet po ciosie od tyłu ×", 0, 1, 0.05],
   [TACTICS, "high", "wysokość ±", 0, 1, 0.05], [BLOW, "blows", "ciosów w starciu", 1, 5, 1], [BLOW, "guard", "obrona przy „broń się” ×", 1, 4, 0.1],
   [MORALE, "death", "strach od strat", 0, 300, 10], [MORALE, "flank", "strach z flanki", 0, 100, 1], [MORALE, "rear", "strach od tyłu", 0, 100, 1],
-  [MORALE, "rout", "strach, gdy ucieka sąsiad", 0, 100, 1], [HEXES, "cover", "pociski w lesie ×", 0, 1, 0.05], [HEXES, "ambush", "cios z zasadzki ×", 1, 4, 0.1], [MORALE, "ambush", "strach z zasadzki", 0, 100, 1],
+  [MORALE, "rout", "strach, gdy ucieka sąsiad", 0, 100, 1], [HEXES, "ground", "kary terenu (H4) ×", 0, 2, 0.25], [HEXES, "wood", "las: + ruchu", 0, 3, 0.25], [HEXES, "climb", "stromizna: + ruchu", 0, 3, 0.25], [HEXES, "cover", "pociski w lesie ×", 0, 1, 0.05], [HEXES, "ambush", "cios z zasadzki ×", 1, 4, 0.1], [MORALE, "ambush", "strach z zasadzki", 0, 100, 1],
   [HERO, "near", "bohater dowodzi na (heksy)", 0, 6, 1], [HERO, "hit", "cios z boku trafia bohatera", 0, 1, 0.05], [HERO, "fear", "strach, gdy ucieka bohater", 0, 100, 5],
   [MAGIC, "range", "zasięg czarów (heksy)", 1, 12, 1],
 ];

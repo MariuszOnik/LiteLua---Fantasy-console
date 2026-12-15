@@ -19,13 +19,13 @@ const OPTIONS = [
     both: ["jedno i drugie", "Strach i kolejność naraz."], none: ["wyłączone", "Nikt nie ucieka, kolejność wyznacza szybkość."] }],
   ["luck", "Szczęście", { none: ["wyłączone", "Obrażenia zależą tylko od rzutu i siły."],
     h4: ["działa (H4)", "Pechowiec dostaje czasem ×1,5 obrażeń, szczęściarz ×⅔. Ile kto ma szczęścia, ustawiasz przy jednostce."] }],
-  ["ambush", "Las i zasadzka", { ours: ["pułk znika w lesie", "Kto skończy turę w lesie i nie ma wroga obok, jest niewidoczny. Atak z ukrycia: mocniejszy, bez odwetu. Działa na heksach."],
+  ["ambush", "Las i zasadzka", { ours: ["bandyci znikają w lesie", "Bandyta, który skończy turę w lesie i nie ma wroga obok, jest niewidoczny. Innym las daje tylko osłonę. Atak z ukrycia: mocniejszy, bez odwetu. Działa na heksach."],
     h4: ["nie ma (H4)", "Las tylko spowalnia i osłania od strzałów."] }],
 ];
 const H4_CHOICE = { damage: "stack", morale: "order" };
 const usualOptions = (h4) => Object.fromEntries(OPTIONS.map(([key, , choices]) => [key, h4 ? H4_CHOICE[key] || "h4" : Object.keys(choices)[0]]));
 // rules: what the sliders are moved to (creatures.js, RULES)
-const MIXES = { "Nasze zasady": { options: usualOptions(false), rules: {} }, "Heroes IV": { options: usualOptions(true), rules: { guard: 2, cover: 1, cells: 4 } } };
+const MIXES = { "Nasze zasady": { options: usualOptions(false), rules: {} }, "Heroes IV": { options: usualOptions(true), rules: { guard: 2, cover: 1, cells: 4, wood: 0, climb: 0 } } };
 const mixOf = (m) => ({ ...MIXES["Nasze zasady"].options, ...(m || {}) });
 
 const able = (c, ...keys) => !!c.abilities && keys.some((k) => c.abilities.has(k));
