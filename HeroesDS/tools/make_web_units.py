@@ -12,8 +12,12 @@ scenario. Per creature <key> (spaces -> "_"):
   <key>/<state>.wav     the state's sound (sound.<actor>.<state>), when the game has one
   <key>/actor.json      { footprint, states = { <state> = { fps, hit, sound, rects =
                           [[x, y, w, h, ox, oy], ...], dirs = { e = { frames = [r, ...],
-                          shadows = [r, ...] }, ... } } } }  (r: rect index, -1 none;
-                          ox, oy: the rect's top left relative to the ground point)
+                          shadows = [r, ...], seam = true | absent }, ... } } } }
+                          (r: rect index, -1 none; ox, oy: the rect's top left
+                          relative to the ground point; seam: the last frame is the
+                          first one's pose again -- the game's loops end where they
+                          begin, so looping shows that pose twice in a row, a halt the
+                          browser skips)
 
 Sounds (sound.<name>.h4d): u8[3] 0, u8 bits, u8 channels, u32 rate, u32 PCM bytes,
 u16 1, then the PCM (the header is 15 bytes; the same layout homm4-mac's Sound.swift
@@ -28,7 +32,7 @@ import re
 import struct
 import sys
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import h4actor  # noqa: E402
@@ -40,6 +44,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DIRS = ("e", "se", "sw", "w", "nw", "ne")          # the hex board's six facings
 STATES = ("wait", "fidget", "prewalk", "walk", "postwalk", "melee", "melee_up", "melee_down",
           "ranged", "flinch", "die")
+LOOPS = ("wait", "walk")                             # states that repeat
 SOUNDS = {"walk": "walk", "melee": "melee", "melee_up": "melee", "melee_down": "melee",
           "ranged": "ranged", "flinch": "flinch", "die": "die"}
 
@@ -68,6 +73,22 @@ def wav(raw):
     return (b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt " +
             struct.pack("<IHHIIHH", 16, 1, ch, rate, rate * ch * bits // 8, ch * bits // 8, bits) +
             b"data" + struct.pack("<I", len(pcm)) + pcm)
+
+
+def same_pose(a, b):
+    """Two frames (img, ox, oy) show the same pose: the same image, or under 1 % of the
+    pixels' worth of difference (the halfling's wait ends on a redrawn first frame)."""
+    if a is None or b is None:
+        return False
+    if a is b:
+        return True
+    ia, ib = a[0], b[0]
+    w, h = max(ia.width + a[1], ib.width + b[1]) - min(a[1], b[1]), max(ia.height + a[2], ib.height + b[2]) - min(a[2], b[2])
+    ca, cb = Image.new("RGBA", (w, h)), Image.new("RGBA", (w, h))
+    ca.paste(ia, (a[1] - min(a[1], b[1]), a[2] - min(a[2], b[2])))
+    cb.paste(ib, (b[1] - min(a[1], b[1]), b[2] - min(a[2], b[2])))
+    hist = ImageChops.difference(ca, cb).convert("L").histogram()
+    return sum(i * n for i, n in enumerate(hist)) < 0.01 * 255 * w * h
 
 
 def state_pieces(lib, actor, act, state, direction, scale):
@@ -136,6 +157,8 @@ def export(lib, key, out_dir, scale):
                     pieces.append(p)
                 return idx[pid]
             dirs[d] = {"frames": [add(p) for p in frames], "shadows": [add(p) for p in shadows]}
+            if state in LOOPS and len(frames) > 2 and same_pose(frames[0], frames[-1]):
+                dirs[d]["seam"] = True
         if not pieces:
             continue
         W, H, pos = pack([(p[0].width, p[0].height) for p in pieces])

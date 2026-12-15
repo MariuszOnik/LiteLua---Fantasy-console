@@ -20,6 +20,8 @@
   <button id="duel2">Lewy strzela</button>
   <button id="kill">Śmiertelny cios</button>
   <button id="walk">Lewy podchodzi</button>
+  <label>prędkość animacji <input type="range" id="speed" min="40" max="300" step="10" value="150"> <b id="speedv">150</b></label>
+  <label><input type="checkbox" id="seam" checked> płynna pętla</label>
   <label><input type="checkbox" id="slow"> 4× wolniej</label>
 </div>
 <canvas id="c" width="900" height="420"></canvas>
@@ -32,7 +34,8 @@
 // struck stack then flinches (its own sound) or dies.
 const UNITS = ["bandit", "berserker", "centaur", "cerberus", "crossbowman", "dwarf", "elf", "gold golem",
   "halfling", "imp", "minotaur", "nomad", "orc", "peasant", "pikeman", "skeleton", "sprite", "squire", "wolf"];
-const SPEED = 150;
+// the game's "Animation Speed" option (150 by default; the slider); slower = calmer idles
+const SPEED = () => +document.getElementById("speed").value;
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 const log = (t) => { const l = document.getElementById("log"); l.textContent = (t + "\n" + l.textContent).slice(0, 2000); };
 const audio = new (window.AudioContext || window.webkitAudioContext)();
@@ -68,13 +71,16 @@ function playSound(u, state, loop) {
 }
 
 const slow = () => document.getElementById("slow").checked;
-const period = (u, s) => 100 / (u.meta.states[s].fps * SPEED) * (slow() ? 4 : 1);   // seconds a frame
+const period = (u, s) => 100 / (u.meta.states[s].fps * SPEED()) * (slow() ? 4 : 1);   // seconds a frame
 const frames = (u, s, d) => u.meta.states[s].dirs[d].frames.length;
+// a loop's length: without its last frame when that is the first one's pose again (the
+// game shows that pose twice in a row each round: a halt; "płynna pętla" skips it)
+const loopLength = (u, s, d) => frames(u, s, d) - (document.getElementById("seam").checked && u.meta.states[s].dirs[d].seam ? 1 : 0);
 
 // a stack on the field: where it stands, its facing, what it plays (a one-off state, then wait)
 const stacks = [
-  { x: 300, y: 300, dir: "e", unit: null, state: "wait", t0: 0, loop: true, gone: false },
-  { x: 600, y: 300, dir: "w", unit: null, state: "wait", t0: 0, loop: true, gone: false },
+  { x: 300, y: 300, dir: "e", unit: null, state: "wait", t0: 0, loop: true, gone: false, phase: 0 },
+  { x: 600, y: 300, dir: "w", unit: null, state: "wait", t0: 0, loop: true, gone: false, phase: 0.37 },
 ];
 function play(s, state, opts = {}) {
   const u = s.unit;
@@ -94,10 +100,11 @@ function drawStack(s, now) {
   if (!u) return;
   const st = u.meta.states[s.state], d = st.dirs[s.dir];
   const n = d.frames.length;
-  let f = Math.floor((now - s.t0) / period(u, s.state));
-  if (f >= n) {
-    if (s.loop) f %= n;
-    else if (s.after === "dead") f = n - 1;
+  // idle loops run on the clock with each stack's own phase (as the game: id x 0.37 s)
+  let f = Math.floor((now - s.t0 + (s.loop && s.state === "wait" ? s.phase : 0)) / period(u, s.state));
+  if (s.loop) f %= loopLength(u, s.state, s.dir);
+  else if (f >= n) {   // a one-off state played out: lie dead, or back to the idle loop
+    if (s.after === "dead") f = n - 1;
     else { s.state = "wait"; s.t0 = now; s.loop = true; f = 0; return drawStack(s, now); }
   }
   const img = u.img[s.state];
@@ -175,6 +182,7 @@ sel("play").onclick = () => { audio.resume(); for (const s of stacks) play(s, se
 sel("duel").onclick = () => { audio.resume(); strike("melee", false); };
 sel("duel2").onclick = () => { audio.resume(); strike("ranged", false); };
 sel("kill").onclick = () => { audio.resume(); strike("melee", true); };
+sel("speed").oninput = () => { sel("speedv").textContent = sel("speed").value; };
 sel("walk").onclick = () => { audio.resume(); walkUp(); };
 pick().then(() => requestAnimationFrame(frame)).catch((e) => log("Błąd: " + (e.stack || e)));
 </script>

@@ -42,6 +42,10 @@ Nowy wpis na górze.
   `html/anim.html`: test — stany z dźwiękiem, pojedynek (cios na klatce trafienia, potem
   wzdrygnięcie albo śmierć), podejście z zapętlonym krokiem. Czasy jak w homm4-mac
   (`CombatPlayback`/`CombatScreen`): klatka = 100 / (fps × 150) s.
+  Szarpnięcie w pętli spoczynku: w danych gry ostatnia klatka `wait` to poza pierwszej
+  (u 15 z 19 jednostek, np. „frame 1 7”), więc pętla pokazuje ją dwa razy pod rząd —
+  homm4-mac tak samo. Eksport oznacza to (`seam`), strona pomija tę klatkę („płynna
+  pętla”); suwak prędkości jak opcja gry (150 = domyślnie), każdy oddział z własną fazą.
 
 ## 2026-11-03 — Glyph test: bitwa C4 bez sprajtów (HTML/JS)
 
