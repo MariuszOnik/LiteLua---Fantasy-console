@@ -86,7 +86,9 @@ class HexBoard {
 
 // Ranges in hexes instead of a way on the ground.
 class HexShots extends Shots {
+  hexes(r, q) { return this.battle.board.far(r.hex, q.hex); }
   reach(r, a, b) {
+    if (this.battle.mix.shooting === "h4") return 99;
     const up = this.battle.tactics ? this.battle.board.height(a) - this.battle.board.height(b) : 0;
     return (r.creature.hexes ?? HEXES.shoot[r.kind]) + (up >= HEXES.highest ? 2 : up >= HEXES.higher ? 1 : up <= -HEXES.higher ? -1 : 0);
   }
@@ -240,8 +242,7 @@ class HexBattle extends TurnBattle {
   throws(r, prey) {
     if (this.shots.look(r, prey) !== "ready") return false;
     this.target = prey;
-    this.load(r);
-    this.begin("shoot");
+    this.shootAt(r, prey);
     return true;
   }
   approach(r, foes) {
@@ -318,8 +319,9 @@ class HexBattle extends TurnBattle {
     this.next();
   }
 
+  cover(q) { return this.board.kinds[q.hex] === HEX.forest ? HEXES.cover : 1; }
   hurt(b, r, from, dmg, missile, more = 1) {
-    super.hurt(b, r, from, dmg, missile, more * (missile && this.board.kinds[b.r.hex] === HEX.forest ? HEXES.cover : 1));
+    super.hurt(b, r, from, dmg, missile, more * (missile ? this.cover(b.r) : 1));
   }
 
   // the computer's order: the best blow or shot there is, otherwise nearer
@@ -330,7 +332,7 @@ class HexBattle extends TurnBattle {
       const weak = Math.sqrt(30 / q.soldiers.length) * (this.morale && q.morale < 40 ? 1.4 : 1);
       const take = (score, act) => { if (!best || score > best.score) best = { score, act }; };
       if (this.shots.look(r, q) === "ready")
-        take((TACTICS[this.side(r, q)] || 1) * (r.creature.shy ? 1.3 : 0.7) * weak, () => this.throws(r, q));
+        take((TACTICS[this.side(r, q)] || 1) * (r.creature.shy ? 1.3 : 0.7) * weak / this.shots.divisor(r, q), () => this.throws(r, q));
       // fire: rather where it burns two foes, not where it burns a friend
       const fire = (s) => { const p = r.creature.breath && this.beyond(r, q, s.hex); return !p || p.creature.fireproof ? 1 : p.side === r.side ? 0.5 : 1.7; };
       const s = this.seats(r, q).map((p) => ({ ...p, all: p.all * fire(p) })).sort((a, b) => b.all - a.all)[0];

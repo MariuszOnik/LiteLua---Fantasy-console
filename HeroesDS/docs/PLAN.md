@@ -67,8 +67,13 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
 - **Ikony z gry** (`html/data/icons/{ability,stat,morale,luck}`): umiejętności i liczby w piaskownicy, morale
   w podpowiedzi bitwy. W archiwum są też przyciski i kursory bitwy (`layers.button.combat.*`,
   `layers.cursor.combat.*`) — niewyciągnięte.
-- **Pomysł do decyzji Mańka**: w piaskownicy tryb „zasady H4 1:1” na `combat/*.lua` (fengari, heksy z H18 już
-  są; czary, bohaterowie, AI też) obok naszych zasad z żołnierzami.
+- **Miks zasad (`html/rules.js`, pomysł Mańka)**: siedem zasad (obrażenia, taktyka, strzał, odpowiedź na strzał,
+  morale, szczęście, ruch), każda „nasza” albo z H4; gotowe zestawy „Nasze zasady” i „Heroes IV”, własne miksy
+  zapisywane w `localStorage` (`heroesds.zasady`); bitwa bierze je przez `battle.useMix`. Wzory H4 zgodne co do
+  punktu z `combat/*.lua` (`tests/test_rules_js.py`, 3000 przypadków). Przy „całym oddziale” podpowiedź mówi, ilu
+  zginie. Poza H4 zostają: koszt terenu, zwrot pułku i zatrzymanie przed frontem wroga. Jeszcze nie ma:
+  czarów, bohaterów i efektów po ciosie (trucizna, ogłuszenie, wampiryzm, hydra, cerber…).
+- **Dalej (Maniek)**: ukrycie w lesie i premia za atak z zasadzki; bohater na polu i pierwsze czary.
 - **Odgłosy**: do wyboru jeden na oddział (domyślnie), każdy żołnierz albo bez. Gra nie ma pliku z ogólnym
   zgiełkiem bitwy (szukane po nazwach); są fanfary (początek, wygrana, przegrana) i 6 utworów (suwak).
 - **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem

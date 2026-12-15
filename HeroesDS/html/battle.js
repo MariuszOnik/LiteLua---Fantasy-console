@@ -43,17 +43,24 @@ const STRIKE = new Set(["melee", "melee_up", "melee_down"]);
 class Battle {
   constructor(nav, even = false, tactics = true, morale = true) {
     this.tactics = tactics; this.morale = morale;
+    this.mix = mixOf(); this.told = 0;            // rules.js, useMix; events the page has had
     this.even = even;
     this.nav = nav; this.map = nav.map;
     this.regiments = []; this.fallen = []; this.fled = 0; this.events = [];
     this.shots = new Shots(this);
   }
 
+  // the rules, before the first regiment comes
+  useMix(mix) {
+    this.mix = mixOf(mix);
+    this.tactics = this.mix.tactics === "ours"; this.morale = this.mix.morale === "fear" || this.mix.morale === "both";
+  }
+
   // creature: a key of CREATURES, or one like them (creatures.js)
   add(regiment, side, creature) {
     const own = typeof creature === "object", c = { ...(own ? creature : CREATURES[creature]) };
     if (this.even && !own) { Object.assign(c, c.even); if (c.shoot) c.shoot = { ...c.shoot, dmg: c.shot }; }
-    Object.assign(regiment, { side, creature: c, prey: null, free: 0, run: 0, began: regiment.soldiers.length, alone: side > 0,
+    Object.assign(regiment, { side, creature: c, prey: null, free: 0, run: 0, began: regiment.soldiers.length, wounds: 0, due: null, fortune: 1, alone: side > 0,
       morale: 100, calm: 0, routing: false, rallied: false, kind: own ? creature.key : creature, flies: !!c.fly });
     for (const a of regiment.soldiers) { a.hp = c.hp; a.rest = Math.random(); a.foe = null; a.r = regiment; a.shots = c.shoot ? c.shoot.shots : 0; a.salvo = 0; }
     this.regiments.push(regiment);
@@ -100,7 +107,7 @@ class Battle {
   }
 
   update(dt) {
-    this.events.length = 0;
+    this.events.splice(0, this.told);             // an order given since then may have added some
     const alive = this.regiments.filter((r) => r.soldiers.length);
     this.decide(alive, dt);
     const all = alive.flatMap((r) => r.soldiers);
@@ -116,6 +123,7 @@ class Battle {
     for (const r of alive) if (!r.routing && r.morale <= 0) this.breaks(r);
     for (const r of alive) r.soldiers = r.soldiers.filter((a) => a.hp > 0);
     for (const a of this.fallen) a.since += dt;
+    this.told = this.events.length;
   }
 
   // r and q meet. Who has had a run-up strikes his first blow harder -- but not at pikes that
@@ -125,7 +133,8 @@ class Battle {
     const stopped = (a, b) => b.creature.brace && b.run === 0 && this.side(a, b) === "front";
     const charge = this.tactics && r.run >= TACTICS.run && !stopped(r, q);
     const brace = this.tactics && q.run >= TACTICS.run && stopped(q, r);
-    for (const a of r.soldiers) { a.foe = null; a.think = Math.random() * 0.2; a.rush = charge || brace; }
+    r.rush = charge || brace;
+    for (const a of r.soldiers) { a.foe = null; a.think = Math.random() * 0.2; a.rush = r.rush; }
     this.events.push({ kind: "engage", r, q });
     const tell = (name) => this.events.push({ kind: "tactic", r, name });
     if (charge) tell("charge");
@@ -334,6 +343,7 @@ class Battle {
     if (!b || b.hp <= 0 || Math.hypot(a.x - b.x, a.z - b.z) > this.reach(r) * 1.3) return;
     const rush = a.rush;
     a.rush = false;
+    if (r.due) { this.deliver(r, b); return; }    // turns.js: the stack's blow, reckoned already
     const more = this.tactics && rush ? TACTICS.charge + (r.creature.charging ? 0.6 : 0) : 1;
     if (r.creature.breath) this.breathe(a, b, more); else this.hurt(b, r, [a.x, a.z], r.creature.dmg, false, more);
   }
@@ -362,23 +372,34 @@ class Battle {
 
   // what multiplies the damage of r, from a place, to b
   force(r, from, b) {
-    const q = b.r, k = r.creature.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1));
+    const q = b.r, k = q.fortune * r.creature.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1));
     return this.tactics ? k * (TACTICS[this.side(r, q)] || 1) * this.height(from, [b.x, b.z]) : k;
   }
 
   // a man of r, from a place, has hit b
   hurt(b, r, from, [lo, hi], missile, more = 1) {
-    const q = b.r, harm = more * (lo + Math.random() * (hi - lo)) * this.force(r, from, b);
+    const q = b.r;
+    if (r.due) { if (q === r.due[0].q) this.deliver(r, b); return; }
+    if (able(q.creature, "block") && Math.random() < 0.3) return;
+    more *= H4.passive(r.creature, q.creature, missile) / (missile ? this.shots.divisor(r, q) : 1);
+    const harm = more * (lo + Math.random() * (hi - lo)) * this.force(r, from, b);
     // missiles fall on anybody: wounds spread over a regiment would kill nobody for long, so
     // one kills outright as often as its harm is a part of a life, or does nothing
     if (!missile) b.hp -= harm; else if (Math.random() * b.hp < harm) b.hp = 0;
     if (missile && q.alone && !q.prey && !q.routing && r.side !== q.side) this.attack(q, r);   // not to be shot at for nothing
-    if (b.hp <= 0) {
-      this.scare(q, MORALE.death / q.began); q.calm = 0; q.hit = true;
-      q.play(b, "die");
-      this.fallen.push(b);
-      this.events.push({ kind: "die", r: q, a: b });
-    } else if (!STRIKE.has(b.anim) && !(missile && q.state === "march")) {   // who is swinging himself does not stop
+    if (b.hp <= 0) this.fall(b); else this.flinch(b, missile);
+  }
+  fall(b) {
+    const q = b.r;
+    b.hp = 0;
+    this.scare(q, MORALE.death / q.began); q.calm = 0; q.hit = true;
+    q.play(b, "die");
+    this.fallen.push(b);
+    this.events.push({ kind: "die", r: q, a: b });
+  }
+  flinch(b, missile) {
+    const q = b.r;
+    if (!STRIKE.has(b.anim) && !(missile && q.state === "march")) {   // who is swinging himself does not stop
       q.play(b, "flinch");
       this.events.push({ kind: "flinch", r: q, a: b });
     }

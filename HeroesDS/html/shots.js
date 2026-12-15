@@ -16,6 +16,7 @@ class Shots {
 
   // how far a regiment shoots from one point at another
   range(r, from, to) {
+    if (this.battle.mix.shooting === "h4") return 1e6;
     const d = (this.map.heightAt(...from) - this.map.heightAt(...to)) / TACTICS.hill;
     return r.creature.shoot.range * r.look.size * (this.battle.tactics ? 1 + Math.max(-1, Math.min(1, d)) * SHOT.high : 1);
   }
@@ -30,7 +31,15 @@ class Shots {
     if (d > this.range(r, from, to)) return "far";
     return this.blocked(r, from, to) ? "hill" : "ready";
   }
-  blocked(r, from, to) {
+  // by how much distance and a hill in the way divide a shot (Heroes IV's rule)
+  divisor(r, q) {
+    if (this.battle.mix.shooting !== "h4") return 1;
+    const from = this.battle.centre(r), to = this.battle.centre(q);
+    return H4.divisor(r.creature, this.hexes(r, q, from, to), this.covered(r, from, to));
+  }
+  hexes(r, q, from, to) { return Math.hypot(to[0] - from[0], to[1] - from[1]) / (5.7 * r.look.size); }
+  blocked(r, from, to) { return this.battle.mix.shooting !== "h4" && this.covered(r, from, to); }
+  covered(r, from, to) {
     const way = this.path(r, from, to);
     for (let i = 2; i < 12; i++) { const [x, h, z] = this.at(way, i / 12); if (h < this.map.heightAt(x, z)) return true; }
     return false;
@@ -76,7 +85,7 @@ class Shots {
       m.t += dt / m.time;
       const [x, h, z] = this.at(m, Math.min(1, m.t));
       if (m.t < 1) {
-        if (m.t < 0.1 || h > this.map.heightAt(x, z)) return true;
+        if (m.t < 0.1 || this.battle.mix.shooting === "h4" || h > this.map.heightAt(x, z)) return true;
         this.rest(m, x, z);
         return false;
       }

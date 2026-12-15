@@ -4,8 +4,8 @@
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
 const html = path.join(__dirname, "..", "html");
 const ctx = vm.createContext({ console, Math });
-for (const f of ["h4map.js", "regiment.js", "shots.js", "battle.js", "turns.js", "hexbattle.js"]) vm.runInContext(fs.readFileSync(path.join(html, f), "utf8"), ctx);
-const { H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth } = vm.runInContext("({ H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth })", ctx);
+for (const f of ["h4map.js", "regiment.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js"]) vm.runInContext(fs.readFileSync(path.join(html, f), "utf8"), ctx);
+const { H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth, MIXES } = vm.runInContext("({ H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth, MIXES })", ctx);
 
 function meadow(closed, size = 48) {
   const mid = (size - 1) / 2, order = [], corners = new Set();
@@ -237,6 +237,34 @@ function hexes(army, closed = () => false, height = null) {
   const foe = lost(false, 1), friend = lost(false, 0), proof = lost(true, 1);
   console.log("dragons' fire, dead before and behind:", foe.join(), "friends", friend.join(), "fireproof", proof.join());
   assert(foe[0] > 8 && foe[1] > 8 && friend[1] > 8 && proof[1] === 0);
+}
+{ // the rules of Heroes IV: the dead are as many as the damage reckoned, a shot is answered, whole battles end
+  const c = (key, more) => ({ key, many: key, hp: 30, dmg: [4, 4], attack: 10, defense: 10, reach: 100, move: 5, speed: 4, level: 1, alignment: "life", abilities: new Set(), luck: 0, spirit: 0, ...more });
+  const bow = c("bow", { shy: true, hexes: 5, shoot: { range: 28, dmg: [4, 4], shots: 12, salvo: Infinity, speed: 15, reload: 1, look: "bolt" } });
+  const run = (army, act) => {
+    const b = hexes(army);
+    b.useMix(MIXES["Heroes IV"].options); b.computer = [false, false];
+    const [r, q] = b.regiments;
+    while (b.current !== r) b.defend(b.current);
+    const at = b.phase; act(b, r, q);
+    for (let k = 0; k < 60 * 60 && ["strike", "shoot", "move"].includes(b.phase); k++) b.update(1 / 60);
+    assert.strictEqual(at, "order");
+    return [r.soldiers.length, r.wounds, q.soldiers.length, q.wounds];
+  };
+  // 30 men x 4 = 120 a side, at once: 4 dead each
+  assert.deepStrictEqual(run([[0, c("a"), 3, 3, 0, 30], [1, c("b"), 4, 3, 3, 30]], (b, r, q) => assert(b.attack(r, q, r.hex))), [26, 0, 26, 0]);
+  // who strikes first is answered by those left: 26 x 4 = 104
+  assert.deepStrictEqual(run([[0, c("a", { abilities: new Set(["first_strike"]) }), 3, 3, 0, 30], [1, c("b"), 4, 3, 3, 30]], (b, r, q) => assert(b.attack(r, q, r.hex))), [27, 14, 26, 0]);
+  // over the field, both shoot; 8 hexes: not halved
+  assert.deepStrictEqual(run([[0, bow, 0, 3, 0, 30], [1, { ...bow }, 8, 3, 3, 30]], (b, r, q) => assert(b.attack(r, q, -1, "shoot"))), [26, 0, 26, 0]);
+  for (let i = 0; i < 2; i++) {
+    const b = hexes([[0, c("a"), 2, 1, 0, 20], [0, { ...bow }, 1, 3, 0, 12], [1, c("b", { alignment: "death" }), 7, 2, 3, 20], [1, c("d", { alignment: "life" }), 7, 4, 3, 12]]);
+    b.useMix({ ...MIXES["Heroes IV"].options, luck: "h4", morale: i ? "both" : "order" });
+    b.computer = [true, true]; for (const r of b.regiments) { r.alone = true; r.creature.luck = 3; }
+    let s = 0;
+    while (b.phase !== "over" && s < 1500) { b.update(1 / 60); s += 1 / 60; }
+    assert.strictEqual(b.phase, "over", "no end by the rules of Heroes IV");
+  }
 }
 { // whole battles by the computer on both sides
   const won = [0, 0]; let rounds = 0, time = 0, fled = 0;
