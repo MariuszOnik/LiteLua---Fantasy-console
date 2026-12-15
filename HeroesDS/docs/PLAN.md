@@ -67,8 +67,8 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
 - **Ikony z gry** (`html/data/icons/{ability,stat,morale,luck}`): umiejętności i liczby w piaskownicy, morale
   w podpowiedzi bitwy. W archiwum są też przyciski i kursory bitwy (`layers.button.combat.*`,
   `layers.cursor.combat.*`) — niewyciągnięte.
-- **Miks zasad (`html/rules.js`, pomysł Mańka)**: sześć zasad (obrażenia, taktyka, strzał, odpowiedź na strzał,
-  morale, szczęście), każda „nasza” albo z H4; gotowe zestawy „Nasze zasady” i „Heroes IV”, własne miksy
+- **Miks zasad (`html/rules.js`, pomysł Mańka)**: siedem zasad (obrażenia, taktyka, strzał, odpowiedź na strzał,
+  morale, szczęście, las i zasadzka), każda „nasza” albo z H4; gotowe zestawy „Nasze zasady” i „Heroes IV”, własne miksy
   zapisywane w `localStorage` (`heroesds.zasady`); bitwa bierze je przez `battle.useMix`. Wzory H4 zgodne co do
   punktu z `combat/*.lua` (`tests/test_rules_js.py`, 3000 przypadków). Przy „całym oddziale” podpowiedź mówi, ilu
   zginie. Poza H4 zostają: koszt terenu, zwrot pułku i zatrzymanie przed frontem wroga. Jeszcze nie ma:
@@ -83,7 +83,11 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   wszystkich `.h4c` w folderze. Mapa wąwozu Mańka: `h4cmp1`.
 - **Pomysł: własny edytor terenu w przeglądarce** (malowanie z przejściami, rzeźbienie, obiekty) z zapisem we
   własnym formacie; zapis do `.h4c` ryzykowny (5 nieznanych bajtów na pole).
-- **Dalej (Maniek)**: ukrycie w lesie i premia za atak z zasadzki; bohater na polu i pierwsze czary.
+- **Las i zasadzka** (`hexbattle.js`, zasada `ambush`): kto skończy turę w lesie bez wroga obok, jest niewidoczny
+  (`hidden`; wróg zna tylko `last`, znak „?”). Cios albo strzał z ukrycia (`trap`): ×1,5, −15 morale, bez odwetu. Kto
+  wejdzie obok ukrytych, odkrywa ich i staje, a oni zachowują zasadzkę na swoją najbliższą turę. Latający
+  i 4. poziom się nie kryją. Komputer gra tak samo: nie widzi ukrytych, szuka tam, gdzie zniknęli, sam też czeka w lesie.
+- **Dalej (Maniek)**: czary maga i dżina (bez bohatera); potem obrót kamery co 60° i 7 pułków na stronę; bohater.
 - **Odgłosy**: do wyboru jeden na oddział (domyślnie), każdy żołnierz albo bez. Gra nie ma pliku z ogólnym
   zgiełkiem bitwy (szukane po nazwach); są fanfary (początek, wygrana, przegrana) i 6 utworów (suwak).
 - **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem

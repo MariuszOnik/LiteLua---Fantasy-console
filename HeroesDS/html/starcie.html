@@ -12,6 +12,7 @@
   <h2 id="title">Ludzie i orkowie</h2>
   <div id="mixName"></div>
   <button id="sandbox">Piaskownica: jednostki i zasady</button>
+  <label id="mapL">mapa: <select id="map"></select></label>
   <div class="two"><button id="live" title="aktywna pauza">na żywo</button><button id="turns">tury</button><button id="hexes">heksy</button></div>
   <div class="two who"><label><span id="name0">ludzie</span>: <select id="who0"><option value="player">gracz</option><option value="npc">komputer</option><option value="hold">komputer, broni się</option></select></label>
     <label><span id="name1">orkowie</span>: <select id="who1"><option value="player">gracz</option><option value="npc" selected>komputer</option><option value="hold">komputer, broni się</option></select></label></div>
@@ -64,7 +65,7 @@ const mapName = params.get("mapa") || "test";
 const look = { files: 10, size: 0.5, pace: 1, loose: 1 };     // of all regiments
 const times = (v) => String(Math.round(v * 100) / 100).replace(".", ",");
 const NAMES = ["I", "II", "III", "IV"], COLORS = ["#5b2a8c", "#4d5a2a"], LOOKS = { front: "", get flank() { return `z flanki ×${times(TACTICS.flank)}`; }, get rear() { return `od tyłu ×${times(TACTICS.rear)}`; } };
-const TELL = { charge: "Szarża!", brace: "Na piki!", flank: "Z flanki!", rear: "Od tyłu!", rout: "Uciekają!", rally: "Wracają!", answer: "Odwet!", fire: "W ogniu!", good: "Dobre morale!", bad: "Złe morale!", lucky: "Szczęście!", unlucky: "Pech!" };
+const TELL = { charge: "Szarża!", brace: "Na piki!", flank: "Z flanki!", rear: "Od tyłu!", rout: "Uciekają!", rally: "Wracają!", answer: "Odwet!", fire: "W ogniu!", good: "Dobre morale!", bad: "Złe morale!", lucky: "Szczęście!", unlucky: "Pech!", hide: "Ukryci", found: "Wykryci!", ambush: "Zasadzka!" };
 const spiritWords = (r) => { const m = battle.spirit(r); return `<img src="data/icons/morale/${m}.png" onerror="this.remove()"> morale ${m > 0 ? "+" : ""}${m} (kolejność)`; };
 const moraleWords = (r) => `<img src="${moraleIcon(r.morale)}" onerror="this.remove()"> morale ${Math.max(0, Math.round(r.morale))}${r.morale < MORALE.low ? " — zaraz uciekną" : ""}`;
 let mode = { tury: "turns", heksy: "hexes" }[params.get("tryb")] || "live";
@@ -298,7 +299,7 @@ function drawTokens(g) {
   const size = tokenSize(), now = chosen(), tags = [];
   g.globalAlpha = Math.min(1, (view.top - 0.5) * 2.5);
   for (const r of battle.regiments) {
-    const p = r.soldiers.length && at(...spot(r));
+    const p = r.soldiers.length && !veiled(r) && at(...spot(r));
     if (!p) continue;
     const [x, y] = p, acts = r === now || (mode !== "live" && battle.current === r), colour = r.routing ? "#8a8578" : COLORS[r.side];
     // the way it looks
@@ -323,7 +324,7 @@ function drawTokens(g) {
     const w = g.measureText(text).width + 10;
     g.fillStyle = colour; g.strokeStyle = "#1c1208"; g.lineWidth = 1.5; g.fillRect(x - w / 2, y + size * 0.72, w, h); g.strokeRect(x - w / 2, y + size * 0.72, w, h);
     g.fillStyle = "#fff4d8"; g.fillText(text, x, y + size * 0.72 + h / 2 + 1);
-    const word = r.routing ? "ucieka" : r.guard ? "broni się" : battle.morale && r.morale < MORALE.low ? "waha się" : "";
+    const word = r.routing ? "ucieka" : r.hidden ? "w ukryciu" : r.guard ? "broni się" : battle.morale && r.morale < MORALE.low ? "waha się" : "";
     if (word) { g.font = "bold 13px Georgia, serif"; g.strokeStyle = "#000"; g.lineWidth = 3.5; g.strokeText(word, x, y - size * 1.2); g.fillText(word, x, y - size * 1.2); }
   }
   g.globalAlpha = 1;
@@ -349,6 +350,12 @@ function command() {
   }
   if (picked && !mine(picked)) picked = null;
 }
+// whose eyes these are: the player's; of two players, the one whose turn it is; -1 sees all
+function watcher() {
+  const own = [0, 1].filter((s) => $("who" + s).value === "player");
+  return own.length === 1 ? own[0] : own.length && battle.current ? battle.current.side : -1;
+}
+const veiled = (r) => { const w = r.hidden ? watcher() : -1; return w >= 0 && w !== r.side && battle.phase !== "over"; };
 const alive = (side) => battle.standing(side);
 const chosen = () => (mode !== "live" ? (battle.phase === "order" && mine(battle.current) ? battle.current : null) : picked && picked.soldiers.length && !picked.routing ? picked : null);
 
@@ -361,7 +368,7 @@ function shield(r) {
 
 // the regiment under a point of the screen: its shield or one of its men
 function regimentAt(sx, sy) {
-  const on = battle.regiments.filter((r) => r.soldiers.length), tall = 70 * look.size * view.cam.scale;
+  const on = battle.regiments.filter((r) => r.soldiers.length && !veiled(r)), tall = 70 * look.size * view.cam.scale;
   if (flat()) return on.find((r) => { const p = shield(r); return p && Math.hypot(sx - p[0], sy - p[1]) < tokenSize() * 1.1; });
   return on.find((r) => { const p = shield(r); return p && Math.abs(sx - p[0]) < 22 && Math.abs(sy - p[1]) < 13; })
     || on.find((r) => r.soldiers.some((a) => { const p = at(a.x, a.z); return p && Math.abs(sx - p[0]) < tall * 0.4 && sy < p[1] + 5 && sy > p[1] - tall; }));
@@ -384,8 +391,8 @@ function click(e) {
 // hex: where r would stand, dir: where it would look, q, seats, why }
 function plan(r, sx, sy) {
   const p = view.pick(sx, sy), hex = p ? board.at(...p) : -1;
-  const shielded = battle.regiments.find((q) => { const c = !flat() && q.soldiers.length && shield(q); return c && Math.abs(sx - c[0]) < 22 && Math.abs(sy - c[1]) < 13; });
-  const q = shielded || (hex >= 0 && battle.at(hex));
+  const shielded = battle.regiments.find((q) => { const c = !flat() && !veiled(q) && q.soldiers.length && shield(q); return c && Math.abs(sx - c[0]) < 22 && Math.abs(sy - c[1]) < 13; });
+  const there = hex >= 0 && battle.at(hex), q = shielded || (there && !battle.unseen(there, r.side) && there);
   // the part of the hex under the mouse: one of its six sides, or the middle (null)
   let part = null;
   if (p && hex >= 0 && !shielded) {
@@ -450,6 +457,7 @@ function tipHex() {
     out.push(w.act === "melee" ? `<b>atak: ${SIDES[o.side]}</b>` : `<b>strzał</b>${o.side === "front" ? "" : " · " + SIDES[o.side]}`);
     if (w.act === "melee" && o.charge === true) out.push(`szarża: pierwszy cios ×${times(TACTICS.charge + (r.creature.charging ? 0.6 : 0))}`);
     if (w.act === "melee" && o.charge === "stopped") out.push("<b>uwaga: piki zatrzymają szarżę</b>");
+    if (r.trap) out.push(`<b>z zasadzki: ×${times(HEXES.ambush)}, bez odwetu</b>`);
     const h = Math.round((o.height - 1) * 100);
     if (Math.abs(h) >= 5) out.push(h > 0 ? `z góry +${h}%` : `pod górę ${h}%`);
     if (w.act === "melee" && q.answered) out.push("już nie odda w tej rundzie");
@@ -462,14 +470,17 @@ function tipHex() {
     out.push(`<b>${f.usual ? "zwykle " : ""}${span(f.dmg)} obrażeń, zginie ${span(f.dead)}</b>`);
     // what comes back, from those left
     const back = shot ? battle.mix.shotback === "h4" && battle.shots.look(q, r) === "ready" : true;
-    if (back && !c.noAnswer && (!q.answered || q.creature.always)) {
+    if (back && !r.trap && !c.noAnswer && (!q.answered || q.creature.always)) {
       const left = battle.stacked() ? q.soldiers.length : Math.max(1, Math.round(q.soldiers.length - (f.dead[0] + f.dead[1]) / 4));
       const b = battle.forecast(q, r, shot, { edge: battle.tactics ? 2 - o.height : 1, steps: 0 }, left);
       out.push(`odwet: zginie ${span(b.dead)} twoich`);
     }
     const burnt = w.act === "melee" && r.creature.breath && battle.beyond(r, q, w.hex);
     if (burnt) out.push(burnt.creature.fireproof ? `${burnt.creature.many} ${burnt.name}: ogień ich nie rusza` : burnt.side === r.side ? `<b>uwaga: ogień sięgnie też twoich (${burnt.creature.many} ${burnt.name})</b>` : `<b>ogień sięgnie też: ${burnt.creature.many} ${burnt.name}</b>`);
-  } else if (w && w.act === "move") out.push(`ruch: ${w.cost} z ${r.creature.move ?? HEXES.move} pkt`);
+  } else if (w && w.act === "move") {
+    out.push(`ruch: ${w.cost} z ${r.creature.move ?? HEXES.move} pkt`);
+    if (battle.hides(r, w.hex)) out.push(battle.foesBeside(w.hex, r.side).some((f) => !f.hidden) ? "las, ale wróg obok nas widzi" : "<b>las: tu się ukryjemy</b>");
+  }
   else if (w && w.act === "turn") out.push("obrót w miejscu (za darmo)");
   else if (w && w.why) out.push(w.why);
   el.style.display = out.length ? "block" : "none";
@@ -543,6 +554,15 @@ function controls() {
   $("even").onchange = $("tactics").onchange = $("morale").onchange = $("again").onclick = restart;
   $("fast").oninput = labels; $("music").oninput = () => { labels(); music(); };
   $("helpB").onclick = help;
+  fetch("data/maps/list.json", { cache: "no-store" }).then((r) => r.json()).catch(() => [{ name: mapName }]).then((maps) => {
+    for (const m of maps) { const o = document.createElement("option"); o.value = m.name; o.textContent = m.name + (m.empty ? " (pusta)" : ""); $("map").append(o); }
+    $("map").value = mapName;
+  });
+  $("map").onchange = () => {
+    if (box) { box.map = $("map").value; box.mapChosen = true; saveSandbox(box); }
+    params.set("mapa", $("map").value); params.set("tryb", { live: "zywo", turns: "tury", hexes: "heksy" }[mode]);
+    location.search = params;
+  };
   $("sandbox").onclick = () => { location.href = "piaskownica.html"; };
   for (const m of ["live", "turns", "hexes"]) $(m).onclick = () => {
     SIZES[mode === "hexes" ? "hexes" : "free"] = $("size").value;
@@ -589,7 +609,7 @@ function controls() {
 function sprites() {
   if (flat()) return [];
   const sides = groundSides(view), out = battle.fallen.map((a) => Object.assign(soldierSprite(map, a.r, a, sides), { low: 0.8 }));
-  for (const r of battle.regiments) for (const a of r.soldiers) out.push(soldierSprite(map, r, a, sides));
+  for (const r of battle.regiments) if (!veiled(r)) for (const a of r.soldiers) out.push(soldierSprite(map, r, a, sides));
   return out;
 }
 
@@ -639,7 +659,7 @@ function side(g, hex, dir, k) {
 // where everybody looks: the three sides of his front
 function drawFronts(g) {
   for (const r of battle.regiments) {
-    if (!r.soldiers.length || r.routing || r.state === "march") continue;
+    if (!r.soldiers.length || r.routing || r.state === "march" || veiled(r)) continue;
     g.strokeStyle = r.side ? "#b8d060" : "#c080ff"; g.lineWidth = 3; g.beginPath();
     for (const d of [-1, 0, 1]) side(g, r.hex, r.dir + d, 0.9);
     g.stroke();
@@ -709,7 +729,7 @@ function drawFlames(g) {
 // ---- what has been done: in the panel, what is being done in the bar
 const called = (r) => `<b style="color:${COLORS[r.side]}">${r.creature.many} ${r.name}</b>`;
 const HOW = { flank: "z boku", rear: "od tyłu" };
-const how = (d) => [d.charge && "szarża", HOW[d.side]].filter(Boolean).join(", ");
+const how = (d) => [d.ambush && "z zasadzki", d.charge && "szarża", HOW[d.side]].filter(Boolean).join(", ");
 function doing(d) {
   if (d.what === "move") return " — idą";
   if (d.what === "flee") return " — uciekają";
@@ -717,6 +737,8 @@ function doing(d) {
   return "";
 }
 function deedWords(d) {
+  if (d.secret && watcher() >= 0 && d.r.side !== watcher()) return "<i>wróg się skrada…</i>";
+  if (d.found) return `${called(d.r)} wpadają na ukrytych: ${called(d.found)}`;
   if (d.what === "move") return `${called(d.r)} przesuwają się`;
   if (d.what === "wait") return `${called(d.r)} czekają`;
   if (d.what === "defend") return `${called(d.r)} bronią się`;
@@ -768,6 +790,10 @@ function help() {
   ${row("czekaj", "Pułk ruszy później w tej samej rundzie.")}
   ${row("strzał", "Nie da się strzelać, gdy wróg stoi obok. Las osłania: obrażenia ×" + x(HEXES.cover) + ".")}
   ${row("las, trudny teren, stromizna", "Wejście kosztuje punkt ruchu więcej. Obok wroga trzeba się zatrzymać.")}</dl>
+  <h3>Zasadzka${battle.mix.ambush === "ours" && mode === "hexes" ? "" : off}</h3><dl>
+  ${row("w ukryciu", "Pułk, który skończył turę w lesie bez wroga obok, znika. Wróg wie tylko, gdzie wszedł (znak „?”). Nie kryją się latający i jednostki 4. poziomu.")}
+  ${row("z zasadzki", `Pierwszy atak albo strzał z ukrycia: obrażenia ×${x(HEXES.ambush)}, cel traci ${MORALE.ambush} morale i nie oddaje.`)}
+  ${row("wykryci", "Kto wejdzie na heks obok ukrytych, odkrywa ich i musi stanąć. Wykryci mogą jeszcze w swojej najbliższej turze uderzyć z zasadzki.")}</dl>
   <h3>Ile obrażeń</h3>
   ${battle.stacked() ? `<p>Heroes IV, cały oddział naraz:<br><b>suma rzutów wszystkich × atak / obrona</b>${t ? " × kierunek × wysokość × szarża" : ""}</p><p>Zabici = obrażenia / życie jednego, reszta zostaje jako rana.</p>`
     : `<p>Każdy żołnierz bije sam, do ${BLOW.blows} razy:<br><b>rzut × atak / obrona</b>${t ? " × kierunek × wysokość × szarża" : ""}</p><p>„Zwykle 120–180” znaczy: tak kończy się około 9 starć na 10. Dokładnie się nie da, bo nie każdy dosięgnie wroga.</p>`}
@@ -794,7 +820,7 @@ function drawShields(g) {
   g.textAlign = "center"; g.textBaseline = "middle";
   const now = chosen();
   if (flat()) drawTokens(g); else for (const r of battle.regiments) {
-    if (!r.soldiers.length) continue;
+    if (!r.soldiers.length || veiled(r)) continue;
     const p = shield(r);
     if (!p) continue;
     const [x, y] = p, acts = mode !== "live" && battle.current === r;
@@ -807,13 +833,22 @@ function drawShields(g) {
       g.fillStyle = r.morale < MORALE.low ? "#ff4a30" : "#8fd0ff"; g.fillRect(x - 17, y - 4, 34 * Math.max(0, r.morale) / 100, 2);
     }
     g.fillStyle = "#fff4d8"; g.font = "bold 12px Georgia, serif"; g.fillText(`${r.name}·${r.soldiers.length}`, x, y + 4);
-    const word = r.routing ? "ucieka" : r.guard ? "broni się" : r.creature.shy ? `strzały: ${Math.round(r.soldiers.reduce((n, a) => n + a.shots, 0) / r.soldiers.length)}` : "";
+    const word = r.routing ? "ucieka" : r.hidden ? "w ukryciu" : r.guard ? "broni się" : r.creature.shy ? `strzały: ${Math.round(r.soldiers.reduce((n, a) => n + a.shots, 0) / r.soldiers.length)}` : "";
     if (word) { g.font = "11px Georgia, serif"; g.strokeStyle = "#000"; g.lineWidth = 3; g.strokeText(word, x, y + 21); g.fillText(word, x, y + 21); }
+  }
+  // where a hidden foe was seen last
+  for (const r of battle.regiments) {
+    const p = r.soldiers.length && veiled(r) && at(...board.centre(r.last));
+    if (!p) continue;
+    const s = flat() ? tokenSize() * 0.8 : 15;
+    g.fillStyle = COLORS[r.side] + "b0"; g.strokeStyle = "#f0e0c0"; g.lineWidth = 2; g.setLineDash([4, 4]);
+    g.beginPath(); g.arc(p[0], p[1], s, 0, 7); g.fill(); g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#fff4d8"; g.font = `bold ${Math.round(s * 1.3)}px Georgia, serif`; g.fillText("?", p[0], p[1] + 1);
   }
   // what has just happened, rising over the regiment
   g.font = "bold 17px Georgia, serif";
   for (const s of shouts) {
-    const p = s.r.soldiers.length && shield(s.r);
+    const p = s.r.soldiers.length && !veiled(s.r) && shield(s.r);
     if (!p) continue;
     g.globalAlpha = Math.max(0, Math.min(1, 2.5 - s.age));
     g.strokeStyle = "#200"; g.lineWidth = 4; g.fillStyle = "#ffd84a";
@@ -841,8 +876,8 @@ function report() {
   if (results.hexes) out.push("<i>Heksy:</i> " + results.hexes);
   if (mode !== "live") {
     const r = battle.current;
-    $("order").innerHTML = battle.phase === "over" ? "Koniec bitwy" : !r ? "" : `${box ? `<img src="${ICON(r.kind)}" onerror="this.remove()" title="${(r.creature.long || "").replace(/"/g, "&quot;")}">` : ""}Runda ${battle.round} · <b>${r.creature.many} ${r.name}</b>${chosen() ? " — twój rozkaz" : ""}`;
-    if (r && !chosen()) { const d = battle.deeds[battle.deeds.length - 1]; if (d && !d.lost) $("order").innerHTML += doing(d); }
+    $("order").innerHTML = battle.phase === "over" ? "Koniec bitwy" : !r ? "" : veiled(r) ? `Runda ${battle.round} · wróg się skrada…` : `${box ? `<img src="${ICON(r.kind)}" onerror="this.remove()" title="${(r.creature.long || "").replace(/"/g, "&quot;")}">` : ""}Runda ${battle.round} · <b>${r.creature.many} ${r.name}</b>${chosen() ? " — twój rozkaz" : ""}`;
+    if (r && !chosen() && !veiled(r)) { const d = battle.deeds[battle.deeds.length - 1]; if (d && !d.lost) $("order").innerHTML += doing(d); }
     $("wait").disabled = !chosen() || r.later || !battle.queue.length; $("defend").disabled = $("auto1").disabled = !chosen();
     const c = chosen();
     $("acts").style.display = mode === "hexes" ? "" : "none";
@@ -894,7 +929,7 @@ function frame(now) {
   drawShields(g);
   if (mode === "hexes") drawPlan(g);
   tip();
-  sounds.steps(battle.regiments, !paused && loud);
+  sounds.steps(battle.regiments.filter((r) => !veiled(r)), !paused && loud);
   slowest = Math.max(slowest, performance.now() - t0); count++;
   if (now - shown > 300) {
     $("state").innerHTML = report() + `${Math.round(count * 1000 / (now - shown))} klatek/s, najdłuższa ${slowest.toFixed(1)} ms`;

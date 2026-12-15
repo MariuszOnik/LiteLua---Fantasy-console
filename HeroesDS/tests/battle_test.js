@@ -238,6 +238,59 @@ function hexes(army, closed = () => false, height = null) {
   console.log("dragons' fire, dead before and behind:", foe.join(), "friends", friend.join(), "fireproof", proof.join());
   assert(foe[0] > 8 && foe[1] > 8 && friend[1] > 8 && proof[1] === 0);
 }
+{ // hidden in a forest: out of sight, found by who comes by, and an ambush is harder and not answered
+  const calm = (b, r) => { while (b.current !== r) b.defend(b.current); };
+  const play = (b) => { for (let k = 0; k < 60 * 60 && !["order", "over"].includes(b.phase); k++) b.update(1 / 60); };
+  const wood = (b, ...at) => { for (const [x, y] of at) b.board.kinds[b.board.index(x, y)] = HEX.forest; };
+  let b = hexes([[0, "pikeman", 4, 3, 0, 30], [1, "orc", 8, 3, 3, 30], [1, "orc", 8, 0, 3, 30]]), [p, o, o2] = b.regiments;
+  b.computer = [false, false]; wood(b, [4, 3]);
+  calm(b, p); b.defend(p);
+  assert(p.hidden && p.trap && p.last === p.hex);
+  while (b.round < 2) b.defend(b.current);
+  calm(b, o);
+  assert.strictEqual(b.seats(o, p).length, 0); assert.notStrictEqual(b.shots.look(o, p), "ready");
+  // it walks by, meant to go further: stopped beside the hidden ones
+  const to = [6, 3], hex = b.board.index(...to);
+  assert(b.march(o, ...b.board.centre(hex))); play(b);
+  assert(p.hidden, "two hexes away: not seen");
+  calm(b, p); b.defend(p); while (b.current !== o) b.defend(b.current);
+  assert(b.reachable.has(b.board.index(4, 2)) || b.reachable.has(b.board.index(5, 3)));
+  const past = [...b.reachable.keys()].filter((i) => b.board.far(i, p.hex) === 1)[0];
+  assert(b.march(o, ...b.board.centre(past))); play(b);
+  assert(!p.hidden && p.trap && b.board.far(o.hex, p.hex) === 1, "found");
+  assert(b.deeds.some((d) => d.found === p));
+  calm(b, p);
+  const f = b.forecast(p, o, false, { edge: 1, steps: 0 }); p.trap = false;
+  assert(b.forecast(p, o, false, { edge: 1, steps: 0 }).dmg[1] < f.dmg[1]); p.trap = true;
+  assert(b.attack(p, o, p.hex, "melee"));
+  assert(b.deeds[b.deeds.length - 1].ambush && !b.deeds[b.deeds.length - 1].back);
+  play(b);
+  assert(!p.hidden && !p.trap, "loud: not hidden again this turn");
+  assert.strictEqual(p.soldiers.length, 30);
+  // by Heroes IV's rules nobody hides
+  b = hexes([[0, "pikeman", 4, 3, 0, 30], [1, "orc", 8, 3, 3, 30]]); wood(b, [4, 3]); b.useMix({ ambush: "h4" }); b.computer = [false, false];
+  calm(b, b.regiments[0]); b.defend(b.regiments[0]); assert(!b.regiments[0].hidden);
+  // the computer against itself in the woods, flyers too: everything ends, no two on one hex
+  let ambushes = 0, hidden = 0, met = 0, rounds = 0;
+  for (let n = 0; n < 3; n++) {
+    const bird = { key: "bird", many: "Ptaki", hp: 30, dmg: [5, 9], attack: 10, defense: 10, reach: 80, fly: true, move: 5 };
+    const c = hexes([[0, "pikeman", 1, 1, 0, 20], [0, "crossbowman", 0, 3, 0, 20], [0, n % 2 ? bird : "pikeman", 1, 5, 0, 20], [1, "orc", 8, 1, 3, 30], [1, n % 2 ? bird : "orc", 8, 3, 3, 20], [1, "orc", 8, 5, 3, 30]]);
+    for (let x = 3; x < 7; x++) for (let y = 0; y < 7; y++) if ((x * 7 + y * 3 + n) % 5 < 3) wood(c, [x, y]);
+    c.computer = [true, true]; for (const r of c.regiments) r.alone = true;
+    let seen = 0, k = 0;
+    for (; k < 60 * 1500 && c.phase !== "over"; k++) {
+      c.update(1 / 60);
+      if (k % 30) continue;
+      hidden += c.regiments.some((r) => r.hidden) ? 1 : 0;
+      const on = c.regiments.filter((r) => r.soldiers.length).map((r) => r.hex);
+      assert.strictEqual(new Set(on).size, on.length, "two on one hex");
+    }
+    assert.strictEqual(c.phase, "over", `no end: ${c.round} rounds`);
+    ambushes += c.deeds.filter((d) => d.ambush).length; met += c.deeds.filter((d) => d.found).length; rounds += c.round;
+  }
+  console.log(`woods: ${ambushes} ambushes, ${met} met by walking in, ${(rounds / 3).toFixed(1)} rounds`);
+  assert(ambushes && hidden);
+}
 { // orcs run by the computer throw their axes at who is two hexes before them; deeds are told, forecasts hold
   let held = 0;
   for (let i = 0; i < 8; i++) {

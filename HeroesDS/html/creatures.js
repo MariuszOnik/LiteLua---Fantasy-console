@@ -72,7 +72,7 @@ const RULES = [
   [TACTICS, "charge", "szarża ×", 1, 4, 0.1], [TACTICS, "flank", "flanka ×", 1, 4, 0.1], [TACTICS, "rear", "tył ×", 1, 5, 0.1],
   [TACTICS, "high", "wysokość ±", 0, 1, 0.05], [BLOW, "blows", "ciosów w starciu", 1, 5, 1], [BLOW, "guard", "obrona przy „broń się” ×", 1, 4, 0.1],
   [MORALE, "death", "strach od strat", 0, 300, 10], [MORALE, "flank", "strach z flanki", 0, 100, 1], [MORALE, "rear", "strach od tyłu", 0, 100, 1],
-  [MORALE, "rout", "strach, gdy ucieka sąsiad", 0, 100, 1], [HEXES, "cover", "pociski w lesie ×", 0, 1, 0.05],
+  [MORALE, "rout", "strach, gdy ucieka sąsiad", 0, 100, 1], [HEXES, "cover", "pociski w lesie ×", 0, 1, 0.05], [HEXES, "ambush", "cios z zasadzki ×", 1, 4, 0.1], [MORALE, "ambush", "strach z zasadzki", 0, 100, 1],
 ];
 for (const r of RULES) r.usual = r[0][r[1]];
 const ruleName = (r) => r[1] + (r[0] === MORALE ? "Morale" : "");

@@ -33,7 +33,7 @@ const TACTICS = {
 };
 const MORALE = {                                  // 100 = full, at 0 the regiment runs
   death: 130,                                     // lost with all the men, so much a man
-  flank: 10, rear: 25, charge: 8,                 // struck so
+  flank: 10, rear: 25, charge: 8, ambush: 15,     // struck so
   near: 12, rout: 12, cheer: 8,                   // so near: a regiment runs, its friends lose, its foes gain
   rest: 3, low: 30,                               // back in a second of calm; wavering under this
   flight: 14, rally: 40, men: 0.3,                // seconds of running; comes back once, with so many men left
@@ -370,9 +370,10 @@ class Battle {
   }
   beyond() { return null; }                       // known on hexes only
 
+  bonus() { return 1; }                           // of an ambush: on hexes only
   // what multiplies the damage of r, from a place, to b
   force(r, from, b) {
-    const q = b.r, k = q.fortune * r.creature.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1));
+    const q = b.r, k = this.bonus(r) * q.fortune * r.creature.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1));
     return this.tactics ? k * (TACTICS[this.side(r, q)] || 1) * this.height(from, [b.x, b.z]) : k;
   }
 

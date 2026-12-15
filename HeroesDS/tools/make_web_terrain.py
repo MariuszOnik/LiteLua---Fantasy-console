@@ -143,6 +143,7 @@ def export_map(path, models, known, out):
     with open(target + ".new", "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))
     os.replace(target + ".new", target)
+    os.utime(target, (os.stat(path).st_mtime,) * 2)  # list_maps: the map saved last comes first
     print(f"map {name}: {m.size}x{m.size}, {len(overlays)} overlays, {len(pieces)} road pieces, "
           f"{len(objects)} objects, height max {max(data['heights'])} -> {target}")
 

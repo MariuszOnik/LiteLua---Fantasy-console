@@ -210,10 +210,11 @@ const drawAll = () => { drawArmy(0); drawArmy(1); drawRules(); };
   $("mix").onchange = (e) => takeMix(e.target.value);
   $("go").onclick = () => { save(); location.href = `starcie.html?piaskownica=1&tryb=${$("mode").value}&mapa=${encodeURIComponent(box.map || "test")}`; };
   const maps = await fetch("data/maps/list.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
-  if (!maps.some((m) => m.name === box.map)) box.map = maps.some((m) => m.name === "test") || !maps.length ? "test" : maps[0].name;
+  // the map drawn last, until one is chosen
+  if (!box.mapChosen || !maps.some((m) => m.name === box.map)) box.map = (maps.find((m) => !m.empty) || { name: "test" }).name;
   for (const m of maps.length ? maps : [{ name: "test" }]) $("map").append(el("option", { value: m.name }, `mapa: ${m.name}${m.empty ? " (pusta)" : ""}`));
   $("map").value = box.map;
-  $("map").onchange = () => { box.map = $("map").value; save(); };
+  $("map").onchange = () => { box.map = $("map").value; box.mapChosen = true; save(); };
   drawAll();
 })().catch((e) => { $("error").textContent = e.message; console.error(e); });
 </script>

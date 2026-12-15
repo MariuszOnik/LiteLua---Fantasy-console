@@ -8,6 +8,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #panel label { display: block; margin: 4px 0; cursor: pointer; }
 #panel kbd { float: right; color: #7a5e3c; font: 12px monospace; }
 .two { display: flex; gap: 4px; }
+#mapL { display: flex !important; gap: 6px; align-items: center; }
 button { font: 13px Georgia, serif; background: #c9ab74; border: 1px solid #6b4a26; border-radius: 3px; padding: 3px 6px;
          cursor: pointer; color: #2a1a0c; width: 100%; margin: 4px 0; }
 button:hover { background: #dcc08a; }
