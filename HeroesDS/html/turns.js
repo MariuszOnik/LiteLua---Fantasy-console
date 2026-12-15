@@ -4,15 +4,16 @@
 // until the next order.
 //
 // battle.current: whose order is awaited or carried out; battle.phase: "order" (an order is
-// awaited), "move", "strike", "over".
+// awaited), "move", "strike", "shoot", "flee", "over".
+// A broken regiment runs at once and again in its turn, unless it rallies there.
 "use strict";
 
 const REACH = 14;                                 // a turn's way for soldiers of size 1, world units
 const BLOWS = 2;                                  // of each man in an exchange
 
 class TurnBattle extends Battle {
-  constructor(nav, even, tactics) {
-    super(nav, even, tactics);
+  constructor(nav, even, tactics, morale) {
+    super(nav, even, tactics, morale);
     this.round = 0; this.queue = []; this.current = null; this.phase = "start"; this.target = null; this.pause = 0;
   }
 
@@ -57,15 +58,23 @@ class TurnBattle extends Battle {
     const alive = (side) => this.regiments.filter((r) => r.side === side && r.soldiers.length);
     const sides = [alive(0), alive(1)];
     this.target = null;
-    if (!sides[0].length || !sides[1].length) { this.phase = "over"; this.current = null; return; }
+    if (!this.standing(0).length || !this.standing(1).length) { this.phase = "over"; this.current = null; return; }
     this.queue = this.queue.filter((r) => r.soldiers.length);
     if (!this.queue.length) {
       this.round++;
       for (let i = 0; i < Math.max(sides[0].length, sides[1].length); i++) for (const s of sides) if (s[i]) this.queue.push(s[i]);
       for (const r of this.queue) { r.answered = false; r.later = false; }
     }
-    this.current = this.queue.shift();
-    this.current.guard = false;
+    const r = (this.current = this.queue.shift());
+    r.guard = false;
+    if (r.routing) {
+      if (this.canRally(r, 5)) { this.rally(r); this.next(); }
+      else if (r.flights > 1) { this.leaves(r); this.next(); }
+      else this.run([r]);
+      return;
+    }
+    if (!r.hit) this.cheer(r, 12);
+    r.hit = false;
     this.reachable = this.field(this.current);
     this.phase = "order"; this.pause = this.current.side ? 0.5 : 0;
   }
@@ -83,6 +92,11 @@ class TurnBattle extends Battle {
     this.target = prey;
     this.full = !this.canStrike(prey);              // too far: as near as it gets
     if (this.near(r, prey) < ENGAGE) { this.clash(); return true; }
+    if ((r.creature.shy || this.full) && this.shots.look(r, prey) === "ready") {
+      for (const a of r.soldiers) { a.blows = BLOWS; a.rest = Math.random() * 0.8; }
+      this.begin("shoot");
+      return true;
+    }
     if (!r.march(...this.centre(prey))) { this.target = null; return false; }
     this.begin("move");
     return true;
@@ -113,6 +127,15 @@ class TurnBattle extends Battle {
     this.engage(r, q); this.engage(q, r);
   }
 
+  // the broken ones run
+  run(list) { this.runners = list; this.begin("flee"); for (const r of list) { r.flights = (r.flights || 0) + 1; r.state = "stand"; } }
+
+  // after an exchange: who broke runs, then the next one
+  after() {
+    const broken = this.regiments.filter((r) => r.routing && !r.flights && r.soldiers.length);
+    if (broken.length) this.run(broken); else this.next();
+  }
+
   // after an exchange: in contact all stay where they are, otherwise they dress their ranks
   settle(r, other) {
     if (!r.soldiers.length) { r.state = "stand"; return; }
@@ -132,7 +155,7 @@ class TurnBattle extends Battle {
     } else if (this.phase === "move") {
       const far = REACH * r.look.size, late = this.time > far / r.speed * 2.5 + 4;
       if (q && this.near(r, q) < ENGAGE && (r.state === "march" || r.state === "form")) this.clash();
-      else if (q && r.state === "march" && (late || (this.full && r.s >= far))) { [r.x, r.z] = this.centre(r); r.form(); this.target = null; }
+      else if (q && r.state === "march" && (late || (this.full && (r.s >= far || this.shots.look(r, q) === "ready")))) { [r.x, r.z] = this.centre(r); r.form(); this.target = null; }
       else if (r.state === "stand" || (late && r.state !== "march") || this.time > far / r.speed * 4 + 8) {
         if (r.state === "march") { [r.x, r.z] = this.centre(r); r.form(); }
         this.next();
@@ -146,16 +169,31 @@ class TurnBattle extends Battle {
       if (!r.soldiers.length || !q.soldiers.length || this.quiet > 0.5 || this.time > 14) {
         this.phase = "settle";
         this.settle(r, q); this.settle(q, r);
-        this.next();
+        this.after();
       }
+    } else if (this.phase === "shoot") {
+      if (q.soldiers.length) { this.face(r, q); if (r.state === "stand") this.shots.volley(r, q, dt); }
+      const going = this.shots.flying.length || r.soldiers.some((a) => Regiment.busy(a) || (q.soldiers.length && a.blows && a.shots > 0));
+      this.quiet = going ? 0 : this.quiet + dt;
+      if (this.quiet > 0.7 || this.time > 16) {
+        for (const a of r.soldiers) a.blows = 0;
+        this.phase = "settle";
+        this.after();
+      }
+    } else if (this.phase === "flee") {
+      const on = this.runners.filter((p) => p.soldiers.length);
+      if (this.time > 5 || !on.length) {
+        for (const p of on) p.halt(p.dx, p.dz);
+        this.next();
+      } else for (const p of on) { p.fleeing = 0; this.flight(p, dt); }
     }
   }
 
   // the computer's order: at who is within reach, best from behind, the weakest; otherwise towards the nearest
   think(r) {
-    const foes = super.foes(r), near = foes.filter((q) => this.canStrike(q))
+    const foes = super.foes(r), near = foes.filter((q) => !q.routing && (this.canStrike(q) || this.shots.look(r, q) === "ready"))
       .sort((a, b) => a.soldiers.length / this.odds(r, a).all - b.soldiers.length / this.odds(r, b).all)[0];
-    const to = near || (r.alone ? this.closest(r)[0] : null);
+    const to = near || (r.alone ? this.closest(r, this.standing(1 - r.side))[0] : null);
     if (!to || !this.attack(r, to)) this.defend(r);
   }
 }

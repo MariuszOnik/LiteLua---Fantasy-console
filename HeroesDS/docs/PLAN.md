@@ -45,9 +45,14 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   odwet raz na rundę, Czekaj, Broń się). Do 4 pułków na stronę, porównanie wyników w panelu.
 - **Taktyka (`TACTICS` w `battle.js`)**: szarża po rozpędzie ×1,6 (pierwszy cios), stojące piki
   od przodu zatrzymują ją i same biją ×1,6, flanka ×1,5, tyły ×2, wysokość do ±30%.
+- **Strzelcy (`html/shots.js`)**: kusznicy (zasięg 14, z góry do +35%) i topory orków (zasięg 6,5;
+  dwa rzuty, potem szarża). Pocisk leci łukiem i trafia tego, kto stoi w miejscu upadku, też swojego;
+  wzgórze po drodze zatrzymuje strzał. Strzelcy bez rozkazu strzelają sami, ale nie w zwarcie ze swoimi.
+- **Morale (`MORALE` w `battle.js`)**: spada od strat, szarży, flanki, tyłów i ucieczki sąsiada; przy zerze
+  pułk ucieka, raz może wrócić (40), inaczej schodzi z pola. Wygrywa strona, której ktoś jeszcze walczy.
 - **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem
   porównać walkę w turach i z aktywną pauzą.
-- **Następny krok (wersja swobodna): Maniek porównuje tryby; pomysły: strzelcy (dalej z góry), morale i ucieczka, zmęczenie. Potem wybrany wariant na heksach, po 3–4 oddziały.** Wersja z siatką: bitwa na heksach
+- **Następny krok (wersja swobodna): to samo starcie na heksach (3–4 oddziały, te same zasady taktyki, strzelców i morale).** Pomysł na później: zmęczenie. Wersja z siatką: bitwa na heksach
   w HTML na tym terenie — `combat/*.lua` przez fengari (W.fight
   by_hand w korutynie: yield begin/ask/events/over), pole `battlefields/river.lua`,
   jednostki i dźwięki z `html/data/units`, ruch jak CombatDirector (prewalk/walk/postwalk).

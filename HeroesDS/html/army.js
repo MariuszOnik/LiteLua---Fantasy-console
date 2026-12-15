@@ -107,7 +107,7 @@ class Sounds {
     if (!buf || this.playing >= (kind === "die" ? 14 : 9)) return;
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
     src.buffer = buf; src.playbackRate.value = 0.92 + Math.random() * 0.16;
-    g.gain.value = { die: 0.4, melee: 0.28, flinch: 0.18 }[kind] || 0.25;
+    g.gain.value = { die: 0.4, melee: 0.28, flinch: 0.18, ranged: 0.22 }[kind] || 0.25;
     src.connect(g); g.connect(this.ctx.destination);
     this.playing++; src.onended = () => { this.playing--; };
     src.start();

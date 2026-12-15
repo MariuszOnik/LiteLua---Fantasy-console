@@ -8,14 +8,20 @@
 // a charge with a run-up, a flank or the rear, higher ground.
 "use strict";
 
-// Heroes IV's own numbers (tools/make_rules.py); reach in picture pixels, off the pictures
+// Heroes IV's own numbers (tools/make_rules.py); reach in picture pixels, off the pictures.
+// shoot: range in world units for men of size 1; salvo: so many throws, then at them.
+// even: man for man, to look at fights whatever the creature (a level 2 pikeman with the
+// game's numbers goes through any crowd of level 1 orcs unhurt).
 const CREATURES = {
-  pikeman: { one: "pikinier", many: "Pikinierzy", hp: 30, dmg: [6, 8], attack: 12, defense: 14, reach: 112, brace: true },
-  orc: { one: "ork", many: "Orkowie", hp: 12, dmg: [1, 3], attack: 11, defense: 9, reach: 80 },
+  pikeman: { one: "pikinier", many: "Pikinierzy", hp: 30, dmg: [6, 8], attack: 12, defense: 14, reach: 112, brace: true,
+    even: { hp: 30, dmg: [5, 11], attack: 10, defense: 10 } },
+  orc: { one: "ork", many: "Orkowie", hp: 12, dmg: [1, 3], attack: 11, defense: 9, reach: 80,
+    shoot: { range: 13, dmg: [1, 3], shots: 6, salvo: 2, speed: 8, reload: 1, look: "axe" },
+    even: { hp: 30, dmg: [5, 11], attack: 10, defense: 10, shot: [3, 7] } },
+  crossbowman: { one: "kusznik", many: "Kusznicy", hp: 10, dmg: [2, 3], attack: 9, defense: 11, reach: 75, shy: true,
+    shoot: { range: 28, dmg: [2, 3], shots: 10, salvo: Infinity, speed: 15, reload: 2.6, look: "bolt" },
+    even: { hp: 22, dmg: [2, 5], attack: 10, defense: 9, shot: [5, 10] } },
 };
-// man for man: to look at fights, whatever the creature (a level 2 pikeman with the game's
-// numbers goes through any crowd of level 1 orcs unhurt)
-const EVEN = { hp: 30, dmg: [5, 11], attack: 10, defense: 10 };
 const ENGAGE = 2.4;                               // men this near (ground units) start a fight
 const SIGHT = 9;                                  // a regiment left to itself charges from here
 const GUARD = 1.5;                                // defence of a regiment told to defend (turns)
@@ -25,35 +31,53 @@ const TACTICS = {
   high: 0.3, hill: 40,                            // at most, reached with so much height (H4 units)
   turn: 0.1,                                      // a fighting regiment turns its front, radians a second
 };
+const MORALE = {                                  // 100 = full, at 0 the regiment runs
+  death: 130,                                     // lost with all the men, so much a man
+  flank: 10, rear: 25, charge: 8,                 // struck so
+  near: 12, rout: 12, cheer: 8,                   // so near: a regiment runs, its friends lose, its foes gain
+  rest: 3, low: 30,                               // back in a second of calm; wavering under this
+  flight: 14, rally: 40, men: 0.3,                // seconds of running; comes back once, with so many men left
+};
 const STRIKE = new Set(["melee", "melee_up", "melee_down"]);
 
 class Battle {
-  constructor(nav, even = false, tactics = true) {
-    this.tactics = tactics;
+  constructor(nav, even = false, tactics = true, morale = true) {
+    this.tactics = tactics; this.morale = morale;
     this.even = even;
     this.nav = nav; this.map = nav.map;
-    this.regiments = []; this.fallen = []; this.events = [];
+    this.regiments = []; this.fallen = []; this.fled = 0; this.events = [];
+    this.shots = new Shots(this);
   }
 
   add(regiment, side, creature) {
-    const c = { ...CREATURES[creature], ...(this.even ? EVEN : {}) };
-    Object.assign(regiment, { side, creature: c, prey: null, free: 0, run: 0, began: regiment.soldiers.length, alone: side > 0 });
-    for (const a of regiment.soldiers) { a.hp = c.hp; a.rest = Math.random(); a.foe = null; a.r = regiment; }
+    const c = { ...CREATURES[creature] };
+    if (this.even) { Object.assign(c, c.even); if (c.shoot) c.shoot = { ...c.shoot, dmg: c.shot }; }
+    Object.assign(regiment, { side, creature: c, prey: null, free: 0, run: 0, began: regiment.soldiers.length, alone: side > 0,
+      morale: 100, calm: 0, routing: false, rallied: false, kind: creature });
+    for (const a of regiment.soldiers) { a.hp = c.hp; a.rest = Math.random(); a.foe = null; a.r = regiment; a.shots = c.shoot ? c.shoot.shots : 0; a.salvo = 0; }
     this.regiments.push(regiment);
   }
 
   reach(r) { return r.creature.reach * r.look.size / 45.25; }
   foes(r) { return this.regiments.filter((q) => q.side !== r.side && q.soldiers.length); }
+  // regiments of a side that still fight
+  standing(side) { return this.regiments.filter((r) => r.side === side && r.soldiers.length && !r.routing); }
 
   // orders: go to a place (out of a fight too), or at a regiment; false when there is no way
   march(r, x, z) {
+    if (r.routing) return false;
     const fighting = r.state === "fight";
     if (!r.march(x, z)) return false;
     r.prey = null; r.run = 0;
     if (fighting) r.free = 2.5;                   // leaves the fight, not caught again at once
     return true;
   }
-  attack(r, prey) { r.prey = prey; r.free = 0; r.again = 0; }
+  attack(r, prey) {
+    if (r.routing) return false;
+    r.prey = prey; r.free = 0; r.again = 0; r.aim = null;
+    if (r.creature.shoot) for (const a of r.soldiers) a.salvo = r.creature.shoot.salvo;
+    return true;
+  }
 
   centre(r) {
     let x = 0, z = 0;
@@ -67,10 +91,10 @@ class Battle {
     return Math.sqrt(best);
   }
 
-  // the nearest enemy regiment and how near
-  closest(r) {
+  // the nearest enemy regiment (of `among`) and how near
+  closest(r, among = this.foes(r)) {
     let best = null, gap = Infinity;
-    for (const q of this.foes(r)) { const d = this.near(r, q); if (d < gap) { gap = d; best = q; } }
+    for (const q of among) { const d = this.near(r, q); if (d < gap) { gap = d; best = q; } }
     return [best, gap];
   }
 
@@ -87,6 +111,8 @@ class Battle {
       if (r.state === "march") r.run += r.v * dt; else if (r.state !== "fight") r.run = 0;
     }
     for (const a of all) this.land(a);
+    this.shots.update(dt, all);
+    for (const r of alive) if (!r.routing && r.morale <= 0) this.breaks(r);
     for (const r of alive) r.soldiers = r.soldiers.filter((a) => a.hp > 0);
     for (const a of this.fallen) a.since += dt;
   }
@@ -103,7 +129,8 @@ class Battle {
     const tell = (name) => this.events.push({ kind: "tactic", r, name });
     if (charge) tell("charge");
     if (brace) tell("brace");
-    if (this.tactics && r.run > 0 && this.side(r, q) !== "front") tell(this.side(r, q));
+    if (this.tactics && r.run > 0 && this.side(r, q) !== "front") { tell(this.side(r, q)); q.morale -= MORALE[this.side(r, q)]; }
+    if (charge) q.morale -= MORALE.charge;
   }
 
   // from where r comes at q: "front", "flank" or "rear"
@@ -130,10 +157,15 @@ class Battle {
   // what the regiments do, all at once (html/turns.js: one after another)
   decide(alive, dt) {
     for (const r of alive) {
-      r.free = Math.max(0, r.free - dt);
+      if (r.routing) { this.flight(r, dt); continue; }
+      r.free = Math.max(0, r.free - dt); r.calm += dt;
+      if (r.calm > 3 && r.state !== "fight") this.cheer(r, MORALE.rest * dt);
       const [closest, gap] = this.closest(r);
-      if (r.alone && !r.prey && closest && gap < (r.sight || SIGHT)) this.attack(r, closest);
-      if (r.prey && !r.prey.soldiers.length) r.prey = null;
+      if (r.prey && (!r.prey.soldiers.length || (r.alone && r.prey.routing))) r.prey = null;
+      if (r.alone && !r.prey) {
+        const [q, d] = this.closest(r, this.standing(1 - r.side));
+        if (q && d < (r.sight || SIGHT)) this.attack(r, q);
+      }
       if (closest && gap < ENGAGE && !r.free) {
         if (r.state !== "fight") this.engage(r, closest);
         // its front turns, slowly, to the one it met first
@@ -147,6 +179,7 @@ class Battle {
         [r.x, r.z] = this.centre(r);
         r.form();
       }
+      if (r.state !== "fight" && this.shoots(r, dt)) continue;
       // after its prey, the way looked up again when that one has moved
       if (r.prey && r.state !== "fight") {
         r.again = (r.again || 0) - dt;
@@ -157,6 +190,94 @@ class Battle {
         }
       }
     }
+  }
+
+  // Shooting instead of marching, when there is whom to shoot at: the one it was sent at, or,
+  // standing without orders, the nearest -- not one in a fight, there are friends there.
+  shoots(r, dt) {
+    if (!r.creature.shoot) return false;
+    let q = r.prey;
+    if (q) {
+      if (!r.soldiers.some((a) => a.salvo > 0 && a.shots > 0) || this.shots.look(r, q) !== "ready") return false;
+    } else {
+      r.scan = (r.scan || 0) - dt;
+      if (r.scan < 0) {
+        r.scan = 0.4;
+        r.mark = this.foes(r).filter((p) => p.state !== "fight" && this.shots.look(r, p) === "ready")
+          .sort((a, b) => a.routing - b.routing || this.near(r, a) - this.near(r, b))[0] || null;
+      }
+      q = r.mark;
+      if (!q || !q.soldiers.length || r.state !== "stand") return false;
+    }
+    this.face(r, q);
+    if (r.state === "stand") this.shots.volley(r, q, dt);
+    return true;
+  }
+
+  // stops and turns its ranks to q
+  face(r, q) {
+    if (r.state !== "march" && this.side(q, r) === "front") return;
+    if (r.state === "form") return;
+    const a = this.centre(r), b = this.centre(q), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    r.dx = (b[0] - a[0]) / d; r.dz = (b[1] - a[1]) / d; [r.x, r.z] = a;
+    r.form();
+  }
+
+  cheer(r, n) { r.morale = Math.max(r.morale, Math.min(100 * (0.3 + 0.7 * r.soldiers.length / r.began), r.morale + n)); }
+
+  // the regiment has had enough; its friends see it, and its foes
+  breaks(r) {
+    if (!this.morale) return;
+    r.routing = true; r.prey = null; r.mark = null; r.fleeing = 0; r.guard = false;
+    this.events.push({ kind: "tactic", r, name: "rout" });
+    for (const q of this.regiments) if (q !== r && q.soldiers.length && !q.routing && this.near(r, q) < MORALE.near) {
+      if (q.side === r.side) q.morale -= MORALE.rout; else this.cheer(q, MORALE.cheer);
+    }
+  }
+
+  // where to run: far from all the foes, an open place
+  refuge(r) {
+    const c = this.centre(r), foes = this.standing(1 - r.side).map((q) => this.centre(q));
+    let best = null;
+    for (const far of [18, 9]) for (let i = 0; i < 24; i++) {
+      const t = i * Math.PI / 12, p = [c[0] + Math.cos(t) * far, c[1] + Math.sin(t) * far];
+      if (this.nav.closed(...p) || this.nav.room(...p) < 0.5) continue;
+      let worth = far * 0.3;
+      for (const f of foes) {
+        const d = Math.hypot(f[0] - c[0], f[1] - c[1]) || 1;
+        worth += Math.min(25, Math.hypot(f[0] - p[0], f[1] - p[1])) / foes.length - ((f[0] - c[0]) * Math.cos(t) + (f[1] - c[1]) * Math.sin(t)) / d * 12 / d;
+      }
+      if (!best || worth > best.worth) best = { worth, p, from: c };
+    }
+    return best ? { p: best.p, from: c } : { p: c, from: c };
+  }
+
+  // everybody runs for the refuge, as loosely as they stood
+  flight(r, dt) {
+    r.fleeing += dt;
+    if (r.state !== "flee") { r.state = "flee"; r.route = null; r.refuge = this.refuge(r); }
+    const { p, from } = r.refuge, c = this.centre(r), dx = p[0] - c[0], dz = p[1] - c[1], d = Math.hypot(dx, dz);
+    if (d < 2 && r.fleeing < MORALE.flight - 2) r.refuge = this.refuge(r);
+    if (d > 1) { r.dx = dx / d; r.dz = dz / d; }
+    for (const a of r.soldiers) { a.tx = p[0] + (a.x - c[0]) * 0.9; a.tz = p[1] + (a.z - c[1]) * 0.9; a.foe = null; }
+    if (r.fleeing > 4 && this.canRally(r, 8)) this.rally(r);
+    else if (r.fleeing > MORALE.flight) this.leaves(r);
+  }
+  canRally(r, far) {
+    const foes = this.standing(1 - r.side);
+    return !r.rallied && r.soldiers.length >= r.began * MORALE.men && this.standing(r.side).length > 0 && this.closest(r, foes)[1] > far;
+  }
+  rally(r) {
+    r.routing = false; r.rallied = true; r.morale = MORALE.rally; r.calm = 0;
+    const [q] = this.closest(r, this.standing(1 - r.side)), a = this.centre(r);
+    if (q) { const b = this.centre(q), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; r.dx = (b[0] - a[0]) / d; r.dz = (b[1] - a[1]) / d; }
+    [r.x, r.z] = a;
+    r.form();
+    this.events.push({ kind: "tactic", r, name: "rally" });
+  }
+  leaves(r) {
+    this.fled += r.soldiers.length; r.fled = r.soldiers.length;
+    r.soldiers = []; r.state = "stand";
   }
 
   // every man of a fighting regiment: whom, where to, and the blow itself
@@ -209,18 +330,23 @@ class Battle {
     a.struck = true;
     const b = a.foe, r = a.r;
     if (!b || b.hp <= 0 || Math.hypot(a.x - b.x, a.z - b.z) > this.reach(r) * 1.3) return;
-    const [lo, hi] = r.creature.dmg, q = b.r;
-    let more = 1;
-    if (this.tactics) {
-      more = (TACTICS[this.side(r, q)] || 1) * this.height([a.x, a.z], [b.x, b.z]) * (a.rush ? TACTICS.charge : 1);
-      a.rush = false;
-    }
+    const rush = a.rush;
+    a.rush = false;
+    this.hurt(b, r, [a.x, a.z], r.creature.dmg, false, this.tactics && rush ? TACTICS.charge : 1);
+  }
+
+  // a man of r, from a place, has hit b
+  hurt(b, r, from, [lo, hi], missile, more = 1) {
+    const q = b.r;
+    if (this.tactics) more *= (TACTICS[this.side(r, q)] || 1) * this.height(from, [b.x, b.z]);
     b.hp -= more * (lo + Math.random() * (hi - lo)) * r.creature.attack / (q.creature.defense * (q.guard ? GUARD : 1));
+    if (missile && q.alone && !q.prey && !q.routing && r.side !== q.side) this.attack(q, r);   // not to be shot at for nothing
     if (b.hp <= 0) {
+      q.morale -= MORALE.death / q.began; q.calm = 0; q.hit = true;
       q.play(b, "die");
       this.fallen.push(b);
       this.events.push({ kind: "die", r: q, a: b });
-    } else if (!STRIKE.has(b.anim)) {             // who is swinging himself does not stop
+    } else if (!STRIKE.has(b.anim) && !(missile && q.state === "march")) {   // who is swinging himself does not stop
       q.play(b, "flinch");
       this.events.push({ kind: "flinch", r: q, a: b });
     }
