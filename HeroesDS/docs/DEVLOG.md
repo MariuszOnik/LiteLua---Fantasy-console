@@ -46,6 +46,10 @@ Nowy wpis na górze.
   (u 15 z 19 jednostek, np. „frame 1 7”), więc pętla pokazuje ją dwa razy pod rząd —
   homm4-mac tak samo. Eksport oznacza to (`seam`), strona pomija tę klatkę („płynna
   pętla”); suwak prędkości jak opcja gry (150 = domyślnie), każdy oddział z własną fazą.
+  **Dźwięki gry są zrobione pod prędkość 100, nie 150**: nagranie kroków trwa dokładnie
+  jedną pętlę chodu przy 1/fps na klatkę (u większości 1,50× pętli przy 150), a najgłośniejszy
+  moment ciosu wypada na klatce trafienia przy 100 (krasnolud 0,30/0,32 s, ork 0,67/0,70 s).
+  Domyślnie 100.
 
 ## 2026-11-03 — Glyph test: bitwa C4 bez sprajtów (HTML/JS)
 
