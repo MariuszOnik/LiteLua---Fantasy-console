@@ -4,6 +4,13 @@ Krótko, co zrobiliśmy danego dnia i co z tego wyszło. Szczegóły: `git log`,
 w `PLAN.md` („Gdzie skończyliśmy”), decyzje w `DECISIONS.md`, formaty w `FORMATS.md`.
 Nowy wpis na górze.
 
+## 2026-12-15 — własna jednostka na heksach
+
+Pierwszy pułk bez grafiki z gier: pikinierzy (`html/kozacy.html`, „Nasi pikinierzy”). Droga: trzy obrazki z ChatGPT →
+bryła Hunyuan3D → kolory → marsz z Mixamo → 9 kierunków i 4 kolory. Skrypty poza repo: `D:\Programowanie\VoxelAI`
+(`zolnierz.py`, `sprajty.py`, opis w `NOTATKA.md`). Na razie marsz i stanie; brak ciosu i śmierci. Bez tych sprajtów
+strona działa jak dawniej (muszkieterzy).
+
 ## 2026-12-15 — Europa w roku 1700
 
 - Mapa strategiczna to teraz prawdziwa Europa w dawnej oprawie starego pergaminu: granice z otwartych danych, własny podział na

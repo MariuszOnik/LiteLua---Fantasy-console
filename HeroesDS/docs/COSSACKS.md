@@ -120,3 +120,8 @@ z pauzą. Żeby wpuścić tam Kozaków, trzeba:
 2. przenieść z `kozacy.html` klasę `Company` (oficer i dobosz w pierwszym szeregu), dym i dźwięki;
 3. dać muszkietom własne zasady (salwa całego pułku, długie przeładowanie, prosty tor zamiast łuku strzały);
 4. sprawdzić liczbę ludzi w pułku i szerokość heksa: linia po trzy szeregi jest szersza niż nasze pułki.
+
+## Własne jednostki w tym samym formacie
+
+`data/units/nowy_<nazwa>_<drużyna>/` robi `VoxelAI/sprajty.py` (9 kierunków jak tu, obrazki 2x dokładniejsze, więc `scale` 1;
+cień z góry, alfa 110). W `kozacy.html` rodzaj z polem `unit` bierze taki folder zamiast `koz_*`.
