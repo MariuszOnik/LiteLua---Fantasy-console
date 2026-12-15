@@ -256,7 +256,7 @@ class TerrainView {
   }
 
   resize() {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = (this.dpr = window.devicePixelRatio || 1);
     this.w = this.canvas.clientWidth; this.h = this.canvas.clientHeight;
     this.canvas.width = Math.round(this.w * dpr); this.canvas.height = Math.round(this.h * dpr);
   }
@@ -332,7 +332,8 @@ class TerrainView {
 
   // Sprites: { tex, at: the ground point [x, y, z], box: [x, y, w, h] picture pixels from that
   // point, uv: [u0, v0, u1, v1], shade, shadeBox, shadeUv: the same for the shadow, reach: how
-  // far its footprint comes to the camera, cuts: the shadow's pieces a side }.
+  // far its footprint comes to the camera, cuts: the shadow's pieces a side,
+  // low: lies on the ground, so far behind it is drawn }.
   // Shadows are unrolled on the ground, pictures stand turned to the camera; each point of a
   // picture has the depth of an upright figure, so a hill hides only the legs of who is
   // behind its top.
@@ -355,7 +356,7 @@ class TerrainView {
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) for (const [a, b] of QUAD) verts.push(...pts[(j + b) * (N + 1) + i + a]);
       add(s.shade, from);
     }
-    const near = (s) => s.at[0] * this.back[0] + s.at[2] * this.back[2] + (s.reach || 0) * flat;
+    const near = (s) => s.at[0] * this.back[0] + s.at[2] * this.back[2] + (s.reach || 0) * flat - (s.low || 0);
     for (const s of list.map((q) => [near(q), q]).sort((a, b) => a[0] - b[0]).map((e) => e[1])) {
       if (!s.tex) continue;
       const from = verts.length, [bx, by, bw, bh] = s.box, [u0, v0, u1, v1] = s.uv, r = (s.reach || 0) / flat;

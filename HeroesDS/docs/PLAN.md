@@ -35,9 +35,14 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   War, ruch swobodny bez siatki, kolizje = boxy zamkniętych pól; równy krok / lekko
   przesunięte, liczba, szereg, wielkość, tempo, pauza z rozkazami (spacja).
   Test: `node tests/regiment_test.js [html/data/maps/<mapa>.json]`.
+- **Prototyp starcia (`html/starcie.html`, logika `html/battle.js`, wspólne `army.js`)**: pikinierzy
+  kontra orkowie bez siatki; każdy żołnierz sam szuka przeciwnika, drugi szereg czeka na miejsce,
+  cios trafia w klatce trafienia. Klik w ziemię = marsz (też wycofanie), klik w orka = atak.
+  „Równi w walce” = te same liczby dla obu; wyłączone = liczby H4 (pikinierzy wygrywają bez strat).
+  Test i równowaga: `node tests/battle_test.js [pikinierzy orkowie bitwy [even]]`.
 - **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem
   porównać walkę w turach i z aktywną pauzą.
-- **Następny krok (wersja swobodna): dwa pułki i starcie.** Wersja z siatką: bitwa na heksach
+- **Następny krok (wersja swobodna): ocena starcia przez Mańka, potem tury kontra aktywna pauza.** Wersja z siatką: bitwa na heksach
   w HTML na tym terenie — `combat/*.lua` przez fengari (W.fight
   by_hand w korutynie: yield begin/ask/events/over), pole `battlefields/river.lua`,
   jednostki i dźwięki z `html/data/units`, ruch jak CombatDirector (prewalk/walk/postwalk).

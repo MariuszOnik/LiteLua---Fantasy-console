@@ -40,6 +40,11 @@ Nowy wpis na górze.
   wysokości 1 px). Obiekt = obrazek zwrócony do kamery, cień rozłożony na ziemi. Heks bierze
   rodzaj z 7 punktów (środek liczony podwójnie): połowa wagi wody / blokady = zamknięty.
   Kolizje zgodne ze zrzutem edytora (`test.h4c`: jezioro, kopalnia).
+- **Starcie** (`html/starcie.html`, `battle.js`): 30 pikinierów i 40 orków, swobodna walka,
+  polegli zostają na polu, dźwięki ciosów. Na liczbach H4 pikinierzy nie tracą nikogo nawet
+  ze 120 orkami, stąd przełącznik „równi w walce” (30:30 zostaje ok. 16, przy 30:60 wygrywają orkowie).
+- **Flaga i punkty trasy** rozjeżdżały się z ruchem przy powiększeniu przeglądarki innym niż 100%:
+  brak `view.dpr` w `terrain.js`, warstwa 2D bez skali i czyszczona tylko częściowo.
 - **Pułk** (`html/regiment.js`): droga A* po siatce połówek pól z odstępem od boxów, kolumna
   nie szersza niż najwęższe miejsce, szyk rozwijany na końcu; żołnierz odcięty od swojego
   miejsca szuka własnej drogi; wolniej pod górę, na skałach i w bagnie. Żołnierz ma głębię

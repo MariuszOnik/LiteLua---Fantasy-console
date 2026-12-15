@@ -1,0 +1,20 @@
+/* pulk.html and starcie.html */
+html, body { margin: 0; height: 100%; background: #05050a; color: #3a2614; font: 14px Georgia, serif; overflow: hidden; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#gl { cursor: crosshair; } #marks { pointer-events: none; }
+#panel { position: absolute; top: 8px; right: 8px; width: 235px; background: #ead9b0; border: 3px solid #6b4a26;
+         box-shadow: 0 2px 10px #000a; padding: 8px 12px 10px; border-radius: 3px; }
+#panel h2 { margin: 0 0 4px; font-size: 17px; }
+#panel label { display: block; margin: 4px 0; cursor: pointer; }
+#panel kbd { float: right; color: #7a5e3c; font: 12px monospace; }
+.two { display: flex; gap: 4px; }
+button { font: 13px Georgia, serif; background: #c9ab74; border: 1px solid #6b4a26; border-radius: 3px; padding: 3px 6px;
+         cursor: pointer; color: #2a1a0c; width: 100%; margin: 4px 0; }
+button:hover { background: #dcc08a; }
+button.on { background: #6b4a26; color: #f5e8c8; }
+input[type=range] { width: 100%; margin: 0; }
+#state { border-top: 1px solid #b89a6a; margin-top: 8px; padding-top: 6px; font-size: 12px; min-height: 32px; }
+#help { font-size: 11px; color: #7a5e3c; margin-top: 4px; }
+#paused { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font-size: 22px; color: #f5e8c8;
+          background: #000a; padding: 4px 18px; border-radius: 3px; display: none; }
+#error { position: absolute; left: 20px; top: 20px; max-width: 600px; color: #ffb0a0; white-space: pre-wrap; }

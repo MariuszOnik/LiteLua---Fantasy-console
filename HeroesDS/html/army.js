@@ -1,0 +1,115 @@
+// Regiments on the screen and in the loudspeakers: soldiers as sprites of the terrain view,
+// the way they go, their steps and blows. Used by pulk.html and starcie.html.
+"use strict";
+
+const UNIT_DIRS = ["e", "se", "sw", "w", "nw", "ne"];
+
+// a creature's pictures (tools/make_web_units.py): { name, base, states, tex }
+async function loadUnit(view, name) {
+  const base = `data/units/${name}/`, res = await fetch(base + "actor.json");
+  if (!res.ok) throw new Error(`Brak jednostki ${name} — uruchom tools/make_web_units.py`);
+  const u = { name, base, states: (await res.json()).states, tex: {} };
+  await Promise.all(Object.keys(u.states).map(async (s) => { u.tex[s] = await view.loadTexture(base + s + ".png", 2); }));
+  return u;
+}
+
+// the camera's right and near sides on the ground
+function groundSides(view) {
+  const yaw = view.cam.ortho ? H4_YAW : view.cam.yaw;
+  return [[Math.cos(yaw), -Math.sin(yaw)], [Math.sin(yaw), Math.cos(yaw)]];
+}
+
+// one soldier of a regiment as a sprite (TerrainView.drawSprites)
+function soldierSprite(map, r, a, sides) {
+  const unit = r.unit, k = r.look.size, st = unit.states[a.anim], tex = unit.tex[a.anim];
+  const d = st.dirs[UNIT_DIRS[Regiment.direction(a, ...sides)]];
+  const loop = a.anim === "wait" || a.anim === "walk", n = d.frames.length - (loop && d.seam ? 1 : 0);
+  // in step: one clock for all; otherwise everybody a bit off it
+  const f = loop ? Math.floor(r.clock / r.period(a.anim) + a.phase * n * r.look.loose) % n
+    : Math.min(n - 1, Math.floor(a.since / r.period(a.anim)));
+  const part = (i) => {
+    if (i === undefined || i < 0) return null;
+    const [x, y, w, h, ox, oy] = st.rects[i];
+    return { box: [ox * k, oy * k, w * k, h * k], uv: [x / tex.w, y / tex.h, (x + w) / tex.w, (y + h) / tex.h] };
+  };
+  const body = part(d.frames[f]), shade = part(d.shadows[f]);
+  return { at: [a.x, map.heightAt(a.x, a.z) * UP, a.z], tex: body && tex, box: body && body.box, uv: body && body.uv,
+    shade: shade && tex, shadeBox: shade && shade.box, shadeUv: shade && shade.uv };
+}
+
+// a 2D layer over the picture, in CSS pixels, cleared
+function layer(view, cv) {
+  const g = cv.getContext("2d");
+  if (cv.width !== view.canvas.width || cv.height !== view.canvas.height) { cv.width = view.canvas.width; cv.height = view.canvas.height; }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.setTransform(cv.width / view.w, 0, 0, cv.height / view.h, 0, 0);
+  return g;
+}
+
+// the way a regiment still has to go, and a flag where it ends
+function drawRoute(view, g, map, r) {
+  if (!r.route) return;
+  const put = (x, z) => view.project(x, map.heightAt(x, z) * UP, z);
+  g.fillStyle = "#ffe9a0"; g.strokeStyle = "#4a2c10"; g.lineWidth = 1;
+  for (let s = Math.ceil(r.s + 1); s < r.route.length; s++) {
+    const q = r.route.get(s), p = put(q.x, q.z);
+    if (p) { g.beginPath(); g.ellipse(p[0], p[1], 3, 2, 0, 0, 7); g.fill(); g.stroke(); }
+  }
+  const e = put(...r.route.p[r.route.p.length - 1]);
+  if (!e) return;
+  g.fillStyle = "#b3261e"; g.strokeStyle = "#3a2210"; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(e[0], e[1]); g.lineTo(e[0], e[1] - 30); g.stroke();
+  g.beginPath(); g.moveTo(e[0], e[1] - 30); g.lineTo(e[0] + 18, e[1] - 24); g.lineTo(e[0], e[1] - 18); g.fill();
+}
+
+// The game's sounds. Steps: a loop for each creature, as loud as many of its men walk; not in
+// step = a few loops, each off the others. Blows and cries: only so many at a time, or a
+// battle would be one roar. Browsers give sound only after a click: start() in one.
+class Sounds {
+  constructor(units) { this.units = units; this.ctx = null; this.loops = []; this.one = {}; this.playing = 0; }
+
+  start() {
+    if (this.ctx) { this.ctx.resume(); return; }
+    this.ctx = new AudioContext();
+    for (const u of this.units) this.load(u).catch((e) => console.warn("sound", u.name, e));
+  }
+
+  async load(u) {
+    const kinds = new Set(Object.values(u.states).map((s) => s.sound).filter(Boolean)), bufs = (this.one[u.name] = {});
+    await Promise.all([...kinds].map(async (k) => {
+      bufs[k] = await this.ctx.decodeAudioData(await (await fetch(`${u.base}${k}.wav`)).arrayBuffer());
+    }));
+    if (!bufs.walk) return;
+    const all = this.ctx.createGain(), rest = this.ctx.createGain();
+    all.gain.value = 0; all.connect(this.ctx.destination); rest.connect(all);
+    [0, 0.31, 0.64].forEach((at, i) => {
+      const src = this.ctx.createBufferSource();
+      src.buffer = bufs.walk; src.loop = true; src.playbackRate.value = i ? 0.94 + i * 0.04 : 1;
+      src.connect(i ? rest : all); src.start(0, at * bufs.walk.duration);
+    });
+    this.loops.push({ name: u.name, all, rest });
+  }
+
+  steps(regiments, on) {
+    for (const l of this.loops) {
+      let men = 0, walk = 0, loose = 0;
+      for (const r of regiments) if (r.unit.name === l.name) {
+        men += r.soldiers.length; walk += r.soldiers.filter((a) => a.anim === "walk").length; loose = Math.max(loose, r.look.loose);
+      }
+      l.all.gain.setTargetAtTime(on && men ? walk / men * 0.35 : 0, this.ctx.currentTime, 0.08);
+      l.rest.gain.setTargetAtTime(loose * 0.8, this.ctx.currentTime, 0.1);
+    }
+  }
+
+  play(unit, kind) {
+    const buf = this.one[unit.name] && this.one[unit.name][kind];
+    if (!buf || this.playing >= (kind === "die" ? 14 : 9)) return;
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    src.buffer = buf; src.playbackRate.value = 0.92 + Math.random() * 0.16;
+    g.gain.value = { die: 0.4, melee: 0.28, flinch: 0.18 }[kind] || 0.25;
+    src.connect(g); g.connect(this.ctx.destination);
+    this.playing++; src.onended = () => { this.playing--; };
+    src.start();
+  }
+}

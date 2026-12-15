@@ -1,5 +1,5 @@
 // A regiment walking freely over a Heroes IV map (prototype; no hexes): many soldiers in
-// ranks and files. No drawing here -- html/pulk.html shows it, tests/regiment_test.js runs it.
+// ranks and files. Fights are in battle.js. No drawing here -- html/pulk.html shows it, tests/regiment_test.js runs it.
 //
 // Collisions are boxes: every closed cell of the map (water, objects) is a 1 x 1 box in world
 // units, a soldier a small circle pushed out of them. The regiment finds its way over a grid
@@ -179,11 +179,13 @@ class Route {
 
 class Regiment {
   // look: { count, files, size (1 = the game's picture), pace, loose (0 = all as one) }
-  constructor(nav, x, z, look) {
+  // facing: a unit vector on the ground; without one, the screen's right in H4's view
+  constructor(nav, x, z, look, facing = [Math.SQRT1_2, -Math.SQRT1_2], unit = null) {
     this.nav = nav; this.map = nav.map; this.look = look;
     const p = nav.point(nav.nearest(x, z, 1));
     this.x = p[0]; this.z = p[1];
-    this.dx = Math.SQRT1_2; this.dz = -Math.SQRT1_2;   // facing the screen's right in H4's view
+    [this.dx, this.dz] = facing;
+    this.unit = unit;                              // { states } of actor.json: the pictures' times
     this.clock = 0; this.route = null; this.state = "stand"; this.soldiers = [];
     this.resize();
   }
@@ -209,18 +211,18 @@ class Regiment {
   // where the men of a standing regiment stand: ranks of `files` from the front, places in
   // boxes left out (the men go to a further rank)
   places() {
-    const files = Math.max(1, Math.min(this.look.files, this.look.count)), gap = this.gap, out = [];
-    const front = (Math.ceil(this.look.count / files) - 1) / 2;
-    for (let rank = 0; out.length < this.look.count && rank < 200; rank++) {
-      const left = Math.min(files, this.look.count - out.length);
-      for (let f = 0; f < files && out.length < this.look.count; f++) {
+    const files = Math.max(1, Math.min(this.look.files, this.soldiers.length)), gap = this.gap, out = [];
+    const front = (Math.ceil(this.soldiers.length / files) - 1) / 2;
+    for (let rank = 0; out.length < this.soldiers.length && rank < 200; rank++) {
+      const left = Math.min(files, this.soldiers.length - out.length);
+      for (let f = 0; f < files && out.length < this.soldiers.length; f++) {
         const side = (f - (rank ? Math.max(left, 1) - 1 : files - 1) / 2) * gap, ahead = (front - rank) * gap;
         if (f >= left) break;
         const x = this.x + this.dx * ahead - this.dz * side, z = this.z + this.dz * ahead + this.dx * side;
         if (this.nav.room(x, z) >= BODY && this.nav.lineRoom([this.x, this.z], [x, z]) > 0) out.push([x, z]);
       }
     }
-    while (out.length < this.look.count) out.push([this.x, this.z]);
+    while (out.length < this.soldiers.length) out.push([this.x, this.z]);
     return out;
   }
 
@@ -238,7 +240,7 @@ class Regiment {
 
   form() {
     this.route = null; this.state = "form"; this.waited = 0;
-    this.assign(this.places(), this.dx, this.dz, Math.min(this.look.files, this.look.count));
+    this.assign(this.places(), this.dx, this.dz, Math.min(this.look.files, this.soldiers.length));
     for (const a of this.soldiers) [a.tx, a.tz] = a.slot;
   }
 
@@ -249,16 +251,16 @@ class Regiment {
     const gap = this.gap, wide = this.look.files * gap / 2;
     const points = this.nav.path([cx, cz], [x, z], Math.max(0.8, wide));
     if (!points || points.length < 2 || Math.hypot(points[0][0] - points[points.length - 1][0], points[0][1] - points[points.length - 1][1]) < 0.3) return false;
-    this.route = new Route(points); this.s = 0; this.state = "march"; this.v = 0;
+    this.route = new Route(points); this.s = 0; this.v = this.state === "march" ? this.v : 0; this.state = "march";
     let room = Infinity;
     // the tightest place on the way; near its ends the men slide aside on their own
     for (let s = wide; s <= this.route.length - wide; s += 0.5) room = Math.min(room, this.nav.room(...this.route.raw(s)));
-    const files = (this.files = Math.max(1, Math.min(this.look.files, this.look.count, Math.max(2, Math.floor(2 * room / gap) + 1))));
-    const ranks = Math.ceil(this.look.count / files), d = this.route.get(0);
+    const files = (this.files = Math.max(1, Math.min(this.look.files, this.soldiers.length, Math.max(2, Math.floor(2 * room / gap) + 1))));
+    const ranks = Math.ceil(this.soldiers.length / files), d = this.route.get(0);
     // slots here: [behind the middle, to the side]
     const slots = [];
-    for (let i = 0; i < this.look.count; i++) {
-      const rank = Math.floor(i / files), left = Math.min(files, this.look.count - rank * files);
+    for (let i = 0; i < this.soldiers.length; i++) {
+      const rank = Math.floor(i / files), left = Math.min(files, this.soldiers.length - rank * files);
       slots.push([(rank - (ranks - 1) / 2) * gap, (i % files - (left - 1) / 2) * gap]);
     }
     const world = slots.map(([b, s]) => Object.assign([d.x - d.dx * b - d.dz * s, d.z - d.dz * b + d.dx * s], { slot: [b, s] }));
@@ -274,7 +276,8 @@ class Regiment {
     return this.nav.pace[i] * (climb > 0 ? Math.max(0.45, 1 - climb) : Math.min(1.15, 1 - climb * 0.3));
   }
 
-  update(dt) {
+  // all: everybody on the field, nobody stands in anybody
+  update(dt, all = this.soldiers) {
     this.clock += dt;
     const gap = this.gap, men = this.soldiers, loose = this.look.loose, top = this.speed;
     if (this.state === "march") {
@@ -299,11 +302,12 @@ class Regiment {
         this.form();
       }
     }
-    const marching = this.state === "march", pace = marching ? this.v : 0;
+    const fighting = this.state === "fight", marching = this.state === "march", pace = marching ? this.v : 0;
     let moving = 0;
     this.searched = false;
     men.forEach((a, i) => {
-      const ox = marching ? a.jx * gap * 0.35 * loose : a.jx * gap * 0.2 * loose, oz = marching ? a.jz * gap * 0.35 * loose : a.jz * gap * 0.2 * loose;
+      const held = Regiment.busy(a);
+      const ox = fighting ? 0 : marching ? a.jx * gap * 0.35 * loose : a.jx * gap * 0.2 * loose, oz = fighting ? 0 : marching ? a.jz * gap * 0.35 * loose : a.jz * gap * 0.2 * loose;
       const way = this.heading(a, dt);
       const dx = (way ? way[0] : a.tx + ox) - a.x, dz = (way ? way[1] : a.tz + oz) - a.z, d = way ? 9 : Math.hypot(dx, dz);
       const eager = way ? top * 1.3 / (Math.hypot(dx, dz) || 1) : 2.5;
@@ -311,13 +315,12 @@ class Regiment {
       if (marching && !way) { wx += a.fx * pace; wz += a.fz * pace; }
       const limit = top * 1.35 * (1 + (a.zeal - 1) * loose), l = Math.hypot(wx, wz);
       if (l > limit) { wx *= limit / l; wz *= limit / l; }
-      if (!marching && d < 0.04) wx = wz = 0;
-      // nobody stands in anybody
-      const near = gap * 0.6;
-      for (let j = 0; j < men.length; j++) if (j !== i) {
-        const b = men[j], sx = a.x - b.x, sz = a.z - b.z, q = sx * sx + sz * sz;
+      if (held || (!marching && d < 0.04)) wx = wz = 0;
+      const near = gap * 0.6, push = top * (held ? 0.3 : 0.9);
+      for (const b of all) if (b !== a) {
+        const sx = a.x - b.x, sz = a.z - b.z, q = sx * sx + sz * sz;
         if (q >= near * near) continue;
-        const r = Math.sqrt(q) || 1e-3, f = (near - r) / near * top * 0.9;
+        const r = Math.sqrt(q) || 1e-3, f = (near - r) / near * push;
         wx += (q ? sx / r : Math.cos(i)) * f; wz += (q ? sz / r : Math.sin(i)) * f;
       }
       const k = Math.min(1, dt * 9);
@@ -330,7 +333,7 @@ class Regiment {
       if (v > top * 0.1 || way) moving++;
       // looks where it goes; with its regiment when in its place
       let hx = this.dx, hz = this.dz;
-      if (v > top * 0.35 && (d > gap * 0.8 || !marching)) { hx = a.vx / v; hz = a.vz / v; } else if (marching) { hx = a.fx; hz = a.fz; }
+      if (v > top * 0.35 && (d > gap * 0.8 || !marching)) { hx = a.vx / v; hz = a.vz / v; } else if (marching || (fighting && a.foe)) { hx = a.fx; hz = a.fz; }
       const t = Math.min(1, dt * 8);
       a.hx += (hx - a.hx) * t; a.hz += (hz - a.hz) * t;
     });
@@ -361,10 +364,11 @@ class Regiment {
 
   // wait -> prewalk -> walk ... -> postwalk -> wait; a bored soldier fidgets (not in step)
   animate(a, v, top, dt) {
-    const go = (anim) => { a.anim = anim; a.since = 0; };
+    const go = (anim) => this.play(a, anim);
     a.since += dt;
     a.still = v > top * 0.12 ? 0 : a.still + dt;
     const ended = (s) => a.since >= this.length(s);
+    if (Regiment.busy(a)) { if (a.anim !== "die" && ended(a.anim)) go("wait"); return; }
     if (a.anim === "wait" || a.anim === "fidget") {
       if (v > top * 0.25) return go("prewalk");
       if (a.anim === "fidget" && ended("fidget")) { go("wait"); a.fidget = 8 + Math.random() * 20; }
@@ -374,8 +378,22 @@ class Regiment {
     else if (ended("postwalk")) go(v > top * 0.25 ? "walk" : "wait");
   }
 
-  // seconds of a state played once; the page sets the real lengths of the pictures
-  length(state) { return (this.lengths && this.lengths[state]) || 0.15; }
+  play(a, anim) { a.anim = anim; a.since = 0; }
+  // a blow, a flinch or a fall: played to its end, the man stays where he is
+  static busy(a) { return a.anim.startsWith("melee") || a.anim === "flinch" || a.anim === "die"; }
+
+  // Seconds a frame, as the game at its animation speed 150, the walk quicker with the pace;
+  // of a state played once; and until a blow lands.
+  period(state) {
+    const st = this.unit && this.unit.states[state];
+    return 100 / ((st ? st.fps : 9) * 150) / (state.endsWith("walk") ? this.look.pace : 1);
+  }
+  frames(state) { const st = this.unit && this.unit.states[state]; return st ? st.dirs.e.frames.length : state.endsWith("e") ? 9 : 2; }
+  length(state) { return this.frames(state) * this.period(state); }
+  hitTime(state) {
+    const st = this.unit && this.unit.states[state];
+    return Math.max(1, Math.min(st ? st.hit : 4, this.frames(state) - 1)) * this.period(state);
+  }
 
   // which of the six pictured directions a soldier shows to a camera whose right and near
   // sides on the ground are the unit vectors r and n ([x, z]): 0 e, 1 se, 2 sw, 3 w, 4 nw, 5 ne
