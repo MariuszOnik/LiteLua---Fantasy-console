@@ -224,9 +224,9 @@ bohatera → umiejętności (rosną z poziomem) i czary szkoły; bitwa przez `he
 pętli podczas marszu. Liczebność nad głową, zaznaczenie = pulsujący `tint` (bez rombów),
 cel ruchu = krzyżyk, zasięg = kropki na granicy, oddział zwraca się do celu ataku.
 
-**⚠ Przed pushem:** dźwięki z gry (`carts/c4/sfx/*.wav`) weszły do lokalnych commitów
-9b9cdc3, d63be51, bd58785 (teraz w `.gitignore` i zdjęte z repo). Trzeba je usunąć z
-historii (przepisanie lokalnych commitów — za zgodą użytkownika), inaczej push je opublikuje.
+**Pliki z gry w historii — załatwione (2026-12-15):** dźwięki `carts/c4/sfx/*.wav` usunięte
+z całej historii, repo na GitHubie założone od nowa (numery starszych commitów się zmieniły).
+Pilnuje tego `tools/hooks/pre-commit` (włączyć raz: `git config core.hooksPath tools/hooks`).
 
 **Następny krok:** dalsza gra na DSi i poprawki z rozgrywki; potem H3 (konwerter grafiki) i H4 (pole z prawdziwymi sprite'ami) — albo
 decyzja o innym polu walki, jeśli sterowanie na drobnej siatce się nie sprawdzi.
@@ -266,7 +266,7 @@ gubione); DSi: FTP `192.168.1.86:5000` (DHCP — może się zmienić), `curl --f
 do `litelua/carts/<cart>/`, log `litelua/log.txt`.
 
 **Styl pracy:** małe kroki — punkt = test na PC + lokalny commit + aktualizacja tej sekcji;
-push tylko na prośbę. Po polsku. Edycje z `\` tylko narzędziem Edit lub skryptem z Write
+push od razu po commicie (bez pytania, nigdy plików z gry). Po polsku. Edycje z `\` tylko narzędziem Edit lub skryptem z Write
 (heredoc w bashu psuje znaki ucieczki).
 
 ## Co już wiemy

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Stops a commit that adds files that may come from the original game.
+# Enable once per clone: git config core.hooksPath tools/hooks
+# A file that is really ours: add its path to the "ours" list below.
+ours='^HeroesDS/(carts/g1/(sfx|music)/|glyphtest/audio/|styles/parchment\.png$|docs/mapa przyklad\.bmp$)'
+bad=$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR \
+  | grep -iE '\.(h4r|h4d)$|^HeroesDS/(Data|extracted|html/data|html/seed[^/]*|carts/c4/(sfx|gfx|music|data))/|^HeroesDS/.*\.(wav|mp3|ogg|png|bmp|jpe?g|gif|webp|bin|lcart|3dsx|zip)$|^_odzysk' \
+  | grep -vE "$ours")
+if [ -n "$bad" ]; then
+  echo "STOP: these files look like original game data (never in the repo):" >&2
+  echo "$bad" | head -20 >&2
+  exit 1
+fi
+exit 0

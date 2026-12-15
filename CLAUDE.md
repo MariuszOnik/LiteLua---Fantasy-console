@@ -13,7 +13,8 @@ z kartridżami `.lcart` ładowanymi z karty SD i docelowo edytorami na samym DS.
 - Praca idzie punktami z `docs/PLAN.md` (P0, P1, …). Po ukończeniu punktu:
   zbuduj, zaktualizuj `docs/PLAN.md` (status + „Gdzie skończyliśmy”), zrób lokalny commit
   `P<n>: <opis>`. Push na GitHub (`origin` =
-  https://github.com/MariuszOnik/LiteLua---Fantasy-console) tylko na prośbę użytkownika.
+  https://github.com/MariuszOnik/LiteLua---Fantasy-console) od razu po commicie, bez pytania; nigdy plików
+  z oryginalnych gier (pilnuje `tools/hooks/pre-commit`; włączyć: `git config core.hooksPath tools/hooks`).
 - Licencja projektu: zlib. **Nie kopiuj kodu z µLibrary** (licencja copyleft + zakaz użytku
   komercyjnego) ani z MicroLua (GPLv3). `ref/` zawiera je tylko do wglądu i jest poza repo.
 - Zależności tylko na licencjach permisywnych (zlib/MIT/BSD/ISC/Apache 2.0/public domain).
