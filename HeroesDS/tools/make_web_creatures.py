@@ -8,6 +8,8 @@ player's own copy of the game: the output stays in html/data/, which is never in
                                attack, defense, move, speed, shots, size, abilities: [...],
                                short, long, missile } }, abilities: { <keyword>: { name, help } } }
   html/data/icons/<keyword>.png          (82 x 82 px; spaces -> "_")
+  html/data/icons/ability/<keyword>.png  (52 px), stat/<name>.png (54 px), morale/<-10..10>.png,
+                luck/<-10..10>.png (34 px)
   html/data/battle/{start,win,lose,music1..6}.mp3
 
 The battle pictures themselves: make_web_units.py.
@@ -59,6 +61,17 @@ def main(argv):
             report.append(f"{key}: no icon")
     if images:
         report.append("icons of nobody: " + ", ".join(sorted(images)))
+
+    def pictures(res, folder, name):
+        os.makedirs(os.path.join(icons, folder), exist_ok=True)
+        for i in h4d.parse(lib.read(f"layers.icons.{res}.h4d")).images:
+            key = name(i.name.strip().lower())
+            if key:
+                i.rgba().save(os.path.join(icons, folder, key + ".png"), optimize=True)
+    pictures("skills.creature.52", "ability", lambda n: n)
+    pictures("stats.44", "stat", lambda n: n)
+    for kind in ("morale", "luck"):                # "-3 Morale", "6 LUck"
+        pictures("morale.34", kind, lambda n: n.split()[0] if n.endswith(kind) else None)
 
     battle = os.path.join(OUT, "battle")
     os.makedirs(battle, exist_ok=True)

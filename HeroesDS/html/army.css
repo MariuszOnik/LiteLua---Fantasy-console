@@ -30,3 +30,4 @@ button:disabled { opacity: 0.45; cursor: default; }
 .who label { flex: 1; min-width: 0; }
 select { font: 13px Georgia, serif; width: 100%; background: #f5e8c8; border: 1px solid #6b4a26; }
 #order img { height: 34px; vertical-align: middle; margin-right: 8px; }
+#tip img { height: 22px; vertical-align: middle; }

@@ -121,7 +121,7 @@ class Battle {
   // r and q meet. Who has had a run-up strikes his first blow harder -- but not at pikes that
   // stood and waited for him: those do.
   engage(r, q) {
-    r.state = "fight"; r.route = null; r.against = q;
+    r.state = "fight"; r.route = null; r.against = q; r.told = false;
     const stopped = (a, b) => b.creature.brace && b.run === 0 && this.side(a, b) === "front";
     const charge = this.tactics && r.run >= TACTICS.run && !stopped(r, q);
     const brace = this.tactics && q.run >= TACTICS.run && stopped(q, r);
@@ -334,14 +334,41 @@ class Battle {
     if (!b || b.hp <= 0 || Math.hypot(a.x - b.x, a.z - b.z) > this.reach(r) * 1.3) return;
     const rush = a.rush;
     a.rush = false;
-    this.hurt(b, r, [a.x, a.z], r.creature.dmg, false, this.tactics && rush ? TACTICS.charge + (r.creature.charging ? 0.6 : 0) : 1);
+    const more = this.tactics && rush ? TACTICS.charge + (r.creature.charging ? 0.6 : 0) : 1;
+    if (r.creature.breath) this.breathe(a, b, more); else this.hurt(b, r, [a.x, a.z], r.creature.dmg, false, more);
+  }
+
+  // Fire does not stop at one man: what is left of its harm goes on to those next to him. The
+  // regiment behind the struck one burns as much, a friend too (Heroes IV's rule); what is
+  // proof against fire takes half, or nothing when it is only behind.
+  breathe(a, b, more) {
+    const r = a.r, [lo, hi] = r.creature.dmg, behind = this.beyond(r, b.r);
+    const burn = (q, first, harm) => {
+      const men = q.soldiers.filter((c) => c.hp > 0).sort((c, d) => Math.hypot(c.x - first.x, c.z - first.z) - Math.hypot(d.x - first.x, d.z - first.z));
+      for (const c of men) {
+        const k = more * this.force(r, [a.x, a.z], c), dose = Math.min(harm, c.hp / k + 1e-6);
+        this.events.push({ kind: "fire", r, x: c.x, z: c.z });
+        this.hurt(c, r, [a.x, a.z], [dose, dose], false, more);
+        if ((harm -= dose) <= 1e-3) return;
+      }
+    };
+    const roll = () => lo + Math.random() * (hi - lo);
+    burn(b.r, b, roll() * (b.r.creature.fireproof ? 0.5 : 1));
+    if (!behind || behind.creature.fireproof || !behind.soldiers.some((c) => c.hp > 0)) return;
+    if (!a.r.told) { a.r.told = true; this.events.push({ kind: "tactic", r: behind, name: "fire" }); }
+    burn(behind, behind.soldiers.filter((c) => c.hp > 0).sort((c, d) => Math.hypot(c.x - a.x, c.z - a.z) - Math.hypot(d.x - a.x, d.z - a.z))[0], roll());
+  }
+  beyond() { return null; }                       // known on hexes only
+
+  // what multiplies the damage of r, from a place, to b
+  force(r, from, b) {
+    const q = b.r, k = r.creature.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1));
+    return this.tactics ? k * (TACTICS[this.side(r, q)] || 1) * this.height(from, [b.x, b.z]) : k;
   }
 
   // a man of r, from a place, has hit b
   hurt(b, r, from, [lo, hi], missile, more = 1) {
-    const q = b.r;
-    if (this.tactics) more *= (TACTICS[this.side(r, q)] || 1) * this.height(from, [b.x, b.z]);
-    const harm = more * (lo + Math.random() * (hi - lo)) * r.creature.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1));
+    const q = b.r, harm = more * (lo + Math.random() * (hi - lo)) * this.force(r, from, b);
     // missiles fall on anybody: wounds spread over a regiment would kill nobody for long, so
     // one kills outright as often as its harm is a part of a life, or does nothing
     if (!missile) b.hp -= harm; else if (Math.random() * b.hp < harm) b.hp = 0;

@@ -6,6 +6,7 @@
 // - rough ground, forest and a steep climb cost a point more; who steps before a foe stops;
 // - a run of two hexes is a charge; pikes that did not move stop one from the front;
 // - the struck regiment strikes back once a round, then turns to face who struck it;
+// - a dragon's fire reaches the hex behind the one it strikes, whoever stands there;
 // - a shooter with a foe beside it cannot shoot; forest covers from missiles.
 "use strict";
 
@@ -167,6 +168,11 @@ class HexBattle extends TurnBattle {
     return t > 0.25 ? "front" : t > -0.8 ? "flank" : "rear";
   }
   side(r, q) { return this.sideOf(r.hex, q); }
+  // the regiment right behind q, seen from r (or from a hex it would strike from)
+  beyond(r, q, hex = r.hex) {
+    const i = this.board.next(q.hex, this.board.dir(hex, q.hex)), p = i >= 0 && this.at(i);
+    return p && p !== r ? p : null;
+  }
 
   // the hexes to strike q from, with what each is worth, the best first
   seats(r, q) {
@@ -325,7 +331,9 @@ class HexBattle extends TurnBattle {
       const take = (score, act) => { if (!best || score > best.score) best = { score, act }; };
       if (this.shots.look(r, q) === "ready")
         take((TACTICS[this.side(r, q)] || 1) * (r.creature.shy ? 1.3 : 0.7) * weak, () => this.throws(r, q));
-      const s = this.seats(r, q)[0];
+      // fire: rather where it burns two foes, not where it burns a friend
+      const fire = (s) => { const p = r.creature.breath && this.beyond(r, q, s.hex); return !p || p.creature.fireproof ? 1 : p.side === r.side ? 0.5 : 1.7; };
+      const s = this.seats(r, q).map((p) => ({ ...p, all: p.all * fire(p) })).sort((a, b) => b.all - a.all)[0];
       if (s) take(s.all * weak * (q.answered ? 1.3 : 1) * (r.creature.shy ? 0.3 : 1), () => this.attack(r, q, s.hex));
     }
     if (best && best.act()) return;

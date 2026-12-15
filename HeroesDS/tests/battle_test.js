@@ -222,6 +222,22 @@ function hexes(army, closed = () => false, height = null) {
   assert.strictEqual(b.shots.reach(c, c.hex, o.hex), 7);
   assert.strictEqual(b.shots.look(c, o), "ready");
 }
+{ // a dragon's fire: several men at a breath, and the regiment behind, a friend too; not who is proof against it
+  const dragon = { key: "dragon", many: "Smoki", hp: 400, dmg: [55, 110], attack: 40, defense: 40, reach: 108, breath: true, fly: true, move: 6, fearless: true };
+  const man = (fireproof) => ({ key: "man", many: "Ludzie", hp: 30, dmg: [1, 2], attack: 10, defense: 14, reach: 80, fearless: true, fireproof });
+  const lost = (behind, side) => {
+    const b = hexes([[0, dragon, 3, 3, 0, 3], [1, man(false), 4, 3, 3], [side, man(behind), 5, 3, 3]]), [d, near, far] = b.regiments;
+    b.computer = [false, false];
+    while (b.current !== d) b.defend(b.current);
+    assert.strictEqual(b.beyond(d, near), far);
+    assert(b.attack(d, near, d.hex));
+    for (let k = 0; k < 60 * 30 && b.phase === "strike"; k++) b.update(1 / 60);
+    return [30 - near.soldiers.length, 30 - far.soldiers.length];
+  };
+  const foe = lost(false, 1), friend = lost(false, 0), proof = lost(true, 1);
+  console.log("dragons' fire, dead before and behind:", foe.join(), "friends", friend.join(), "fireproof", proof.join());
+  assert(foe[0] > 8 && foe[1] > 8 && friend[1] > 8 && proof[1] === 0);
+}
 { // whole battles by the computer on both sides
   const won = [0, 0]; let rounds = 0, time = 0, fled = 0;
   for (let i = 0; i < 4; i++) {

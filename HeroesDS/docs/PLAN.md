@@ -62,6 +62,13 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   w `localStorage`; bitwa: `starcie.html?piaskownica=1&tryb=heksy|tury|zywo`. Umiejętność zielona = działa
   u nas (`ABILITY_WORKS`), szara = jeszcze nie. Dane: `tools/make_web_creatures.py` (dane, ikony, fanfary,
   muzyka), sprajty: `tools/make_web_units.py` — wszystko poza gitem.
+- **Zionięcie** (smok, feniks, demosmok): nadmiar obrażeń przechodzi na sąsiadów w pułku; pułk na heksie za
+  celem (swój też) dostaje tyle samo, odporni na ogień ½ / 0 — zasada z `MECHANICS.md` §12.4. Komputer ją zna.
+- **Ikony z gry** (`html/data/icons/{ability,stat,morale,luck}`): umiejętności i liczby w piaskownicy, morale
+  w podpowiedzi bitwy. W archiwum są też przyciski i kursory bitwy (`layers.button.combat.*`,
+  `layers.cursor.combat.*`) — niewyciągnięte.
+- **Pomysł do decyzji Mańka**: w piaskownicy tryb „zasady H4 1:1” na `combat/*.lua` (fengari, heksy z H18 już
+  są; czary, bohaterowie, AI też) obok naszych zasad z żołnierzami.
 - **Odgłosy**: do wyboru jeden na oddział (domyślnie), każdy żołnierz albo bez. Gra nie ma pliku z ogólnym
   zgiełkiem bitwy (szukane po nazwach); są fanfary (początek, wygrana, przegrana) i 6 utworów (suwak).
 - **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem

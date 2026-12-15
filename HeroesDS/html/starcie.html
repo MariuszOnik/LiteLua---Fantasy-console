@@ -59,7 +59,8 @@ const mapName = params.get("mapa") || "test";
 const look = { files: 10, size: 0.5, pace: 1, loose: 1 };     // of all regiments
 const times = (v) => String(Math.round(v * 100) / 100).replace(".", ",");
 const NAMES = ["I", "II", "III", "IV"], COLORS = ["#5b2a8c", "#4d5a2a"], LOOKS = { front: "", get flank() { return `z flanki ×${times(TACTICS.flank)}`; }, get rear() { return `od tyłu ×${times(TACTICS.rear)}`; } };
-const TELL = { charge: "Szarża!", brace: "Na piki!", flank: "Z flanki!", rear: "Od tyłu!", rout: "Uciekają!", rally: "Wracają!", answer: "Odwet!" };
+const TELL = { charge: "Szarża!", brace: "Na piki!", flank: "Z flanki!", rear: "Od tyłu!", rout: "Uciekają!", rally: "Wracają!", answer: "Odwet!", fire: "W ogniu!" };
+const moraleWords = (r) => `<img src="${moraleIcon(r.morale)}" onerror="this.remove()"> morale ${Math.max(0, Math.round(r.morale))}${r.morale < MORALE.low ? " — zaraz uciekną" : ""}`;
 let mode = { tury: "turns", heksy: "hexes" }[params.get("tryb")] || "live";
 let view, map, nav, units, sounds, battle, field, picked = null, paused = false, note = "", border = [];
 let box = null, creatures = null;                 // the sandbox (creatures.js), when the armies are from there
@@ -78,7 +79,7 @@ const CURSORS = {
 };
 const WALKS = [0, 1, 2, 3, 4, 5].map((d) => cursor(`<g transform="rotate(${d * 60} 16 16)">${inked("M3 12 H16 V5 L29 16 L16 27 V20 H3 Z", "#8fd060")}</g>`));
 const TURNS = [0, 1, 2, 3, 4, 5].map((d) => cursor(`<g transform="rotate(${d * 60} 16 16)">${inked("M12 5 L27 16 L12 27 L16 16 Z", "#ffd84a")}</g>`));
-let shouts = [], clock = 0, orders = 0, pauses = 0, mouse = null;
+let flames = [], shouts = [], clock = 0, orders = 0, pauses = 0, mouse = null;
 const results = {};                               // how the last battle of each mode ended
 
 function labels() {
@@ -223,7 +224,7 @@ function begin() {
   frameField();
   picked = battle.regiments.find(mine) || null; action = null; shownPlan = null;
   command();
-  note = ""; shouts = []; border = []; clock = orders = pauses = 0; paused = false;
+  note = ""; flames = []; shouts = []; border = []; clock = orders = pauses = 0; paused = false;
   labels();
 }
 
@@ -322,7 +323,7 @@ function tipHex() {
   const q = w && w.q && w.q.side !== r.side ? w.q : mouse && !w ? regimentAt(...mouse) : null;
   if (q) {
     out.push(`<b>${q.creature.many} ${q.name}</b>: ${q.soldiers.length}`);
-    if (battle.morale) out.push(q.routing ? "uciekają" : `morale ${Math.max(0, Math.round(q.morale))}${q.morale < MORALE.low ? " — zaraz uciekną" : ""}`);
+    if (battle.morale) out.push(q.routing ? "uciekają" : moraleWords(q));
   }
   if (w && (w.act === "melee" || w.act === "shoot")) {
     const o = w.seat || battle.judge(r, q, r.hex, 0);
@@ -332,6 +333,8 @@ function tipHex() {
     const h = Math.round((o.height - 1) * 100);
     if (Math.abs(h) >= 5) out.push(h > 0 ? `z góry +${h}%` : `pod górę ${h}%`);
     if (w.act === "melee" && q.answered) out.push("już nie odda w tej rundzie");
+    const burnt = w.act === "melee" && r.creature.breath && battle.beyond(r, q, w.hex);
+    if (burnt) out.push(burnt.creature.fireproof ? `${burnt.creature.many} ${burnt.name}: ogień ich nie rusza` : burnt.side === r.side ? `<b>uwaga: ogień sięgnie też twoich (${burnt.creature.many} ${burnt.name})</b>` : `<b>ogień sięgnie też: ${burnt.creature.many} ${burnt.name}</b>`);
   } else if (w && w.act === "move") out.push(`ruch: ${w.cost} z ${r.creature.move ?? HEXES.move} pkt`);
   else if (w && w.act === "turn") out.push("obrót w miejscu (za darmo)");
   else if (w && w.why) out.push(w.why);
@@ -343,8 +346,8 @@ function tipHex() {
 
 // on the ground: where the regiment would stand and look; what each side of the foe is worth
 function drawPlan(g) {
-  const w = shownPlan;
-  if (!w || !chosen()) return;
+  const w = shownPlan, r = chosen();
+  if (!w || !r) return;
   if (w.act === "move" || w.act === "turn" || w.act === "melee") {
     g.strokeStyle = "#fff"; g.lineWidth = 4; g.beginPath();
     for (const d of [-1, 0, 1]) side(g, w.hex, w.dir + d, 0.86);
@@ -354,6 +357,13 @@ function drawPlan(g) {
     if (p.every(Boolean)) { g.fillStyle = "#ffffffd0"; g.beginPath(); p.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.fill(); }
   }
   if (w.act !== "melee") return;
+  // where a dragon's fire goes on
+  const on = r.creature.breath ? board.next(w.q.hex, w.dir) : -1;
+  if (on >= 0 && board.kinds[on]) {
+    g.strokeStyle = "#ff7a20"; g.lineWidth = 4; g.beginPath();
+    for (let d = 0; d < 6; d++) side(g, on, d, 0.86);
+    g.stroke();
+  }
   g.textAlign = "center"; g.textBaseline = "middle";
   for (const s of w.seats) {
     const p = at(...board.centre(s.hex));
@@ -371,7 +381,7 @@ function tip() {
   el.style.display = r && q && q.side !== r.side ? "block" : "none";
   if (!r || !q || q.side === r.side) return;
   const o = battle.odds(r, q), shot = battle.shots.look(r, q), out = [`<b>${q.creature.many} ${q.name}</b>: ${q.soldiers.length}`];
-  if (battle.morale) out.push(q.routing ? "uciekają" : `morale ${Math.max(0, Math.round(q.morale))}${q.morale < MORALE.low ? " — zaraz uciekną" : ""}`);
+  if (battle.morale) out.push(q.routing ? "uciekają" : moraleWords(q));
   if (mode !== "live") {
     if (!shot || shot === "far") out.push(battle.canStrike(q) ? "w zasięgu tej tury" : "za daleko — tylko podejdziemy");
     if (q.answered && !shot) out.push("już nie odda w tej rundzie");
@@ -533,6 +543,24 @@ function drawShots(g) {
   }
 }
 
+// fire on the men it has reached: puffs rising, white to red
+function drawFlames(g) {
+  const k = look.size * view.cam.scale;
+  g.globalCompositeOperation = "lighter";
+  for (const f of flames) {
+    if (f.age < 0) continue;
+    const p = at(f.x, f.z), t = f.age / 0.9;
+    if (!p) continue;
+    for (let i = 0; i < 5; i++) {
+      const x = p[0] + Math.sin(f.seed + i * 2.4) * 16 * k, y = p[1] - (12 + i * 9 + t * 45) * k, size = (20 + i * 2) * k * (1 - t * 0.6);
+      const c = g.createRadialGradient(x, y, 0, x, y, size);
+      c.addColorStop(0, `rgba(255,${Math.round(190 - t * 130)},60,${0.55 * (1 - t)})`); c.addColorStop(1, "rgba(200,40,0,0)");
+      g.fillStyle = c; g.beginPath(); g.arc(x, y, size, 0, 7); g.fill();
+    }
+  }
+  g.globalCompositeOperation = "source-over";
+}
+
 // an arrow from a regiment to the one it is sent at
 function drawAim(g, r, q) {
   const p = at(...battle.centre(r)), e = at(...battle.centre(q));
@@ -617,14 +645,16 @@ function frame(now) {
     if (alive(0).length && alive(1).length) clock += dt;
     for (const e of battle.events) {
       if (e.kind === "tactic") shouts.push({ r: e.r, name: e.name, age: 0, row: shouts.filter((s) => s.r === e.r && s.age < 0.5).length });
+      else if (e.kind === "fire") { const c = battle.centre(e.r); flames.push({ x: e.x, z: e.z, age: -0.04 * Math.hypot(e.x - c[0], e.z - c[1]), seed: Math.random() * 7 }); }
       else if (e.kind === "engage") {
         if (e.r.morale <= 0) continue;
         if (mode === "live" && $("auto").checked && mine(e.r)) pause(true, `PAUZA: ${e.r.creature.many} ${e.r.name} w walce`);
       } else if (loud) sounds.play(e.r.unit, e.kind, e.r, $("sound").value === "each");
     }
     for (const s of shouts) s.age += dt;
+    for (const f of flames) f.age += dt;
   }
-  shouts = shouts.filter((s) => s.age < 2.5);
+  shouts = shouts.filter((s) => s.age < 2.5); flames = flames.filter((f) => f.age < 0.9);
   // the chosen one has fallen: the next
   if (mode === "live" && !chosen()) picked = battle.regiments.find((r) => mine(r) && r.soldiers.length && !r.routing) || null;
   for (const k in ACTS) $(ACTS[k]).className = action === k ? "on" : "";
@@ -633,7 +663,7 @@ function frame(now) {
   const g = layer(view, $("marks"));
   drawReach(g);
   drawRange(g);
-  drawShots(g);
+  drawShots(g); drawFlames(g);
   for (const r of battle.regiments) if (r.soldiers.length) {
     const prey = mode !== "live" ? battle.current === r && battle.phase === "move" && battle.target : r.state === "march" && r.prey;
     if (prey && prey.soldiers.length) drawAim(g, r, prey); else if (mine(r)) drawRoute(view, g, map, r);

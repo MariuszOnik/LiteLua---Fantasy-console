@@ -20,9 +20,10 @@
   .unit h3 { margin: 0; font-size: 16px; display: flex; gap: 6px; align-items: baseline; } .unit h3 small { flex: 1; color: #7a5e3c; font-weight: normal; }
   .unit h3 button { font-size: 12px; padding: 1px 7px; }
   .unit p { margin: 3px 0 5px; font-size: 12.5px; color: #5a4028; }
-  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; } .tags span { font-size: 11.5px; border: 1px solid #b89a6a; border-radius: 9px; padding: 1px 8px; cursor: help; }
-  .tags .works { background: #cfe0a8; border-color: #6c8a3a; } .tags .not { color: #97805e; }
-  .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 3px 10px; font-size: 12px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; } .tags span { font-size: 12px; border: 1px solid #b89a6a; border-radius: 4px; padding: 0 8px 0 0; cursor: help; display: flex; align-items: center; gap: 6px; background: #e6d5ac; } .tags img { width: 30px; height: 30px; border-radius: 3px 0 0 3px; }
+  .numbers label img, #about td img { width: 22px; height: 22px; vertical-align: middle; } #about td img { margin-right: 5px; }
+  .tags .works { background: #cfe0a8; border-color: #6c8a3a; } .tags .not { color: #97805e; } .tags .not img { filter: grayscale(0.85); opacity: 0.65; }
+  .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 3px 10px; font-size: 12px; }
   .numbers label { display: flex; align-items: center; gap: 4px; } .numbers label > span { flex: 1; }
   .numbers input[type=number] { width: 50px; font: 13px Georgia, serif; background: #fff8e0; border: 1px solid #b89a6a; }
   .changed { font-weight: bold; color: #a02a10; }
@@ -74,7 +75,7 @@ function icon(key, props = {}) {
 function tags(c) {
   return el("div", { class: "tags" }, ...c.abilities.map((a) => {
     const about = game.abilities[a] || { name: a, help: "" }, works = ABILITY_WORKS[a];
-    return el("span", { class: works ? "works" : "not", title: (works ? `Tutaj: ${works}.` : "Tutaj jeszcze nie działa.") + (about.help ? `\n\nW Heroes IV: ${about.help}` : "") }, about.name || a);
+    return el("span", { class: works ? "works" : "not", title: (works ? `Tutaj: ${works}.` : "Tutaj jeszcze nie działa.") + (about.help ? `\n\nW Heroes IV: ${about.help}` : "") }, el("img", { src: ABILITY_ICON(a), alt: "" }), about.name || a);
   }));
 }
 const save = () => saveSandbox(box);
@@ -83,7 +84,7 @@ function numbers(r, redraw) {
   const usual = gameNumbers(creatures[r.key]), out = el("div", { class: "numbers" });
   const mark = (label, k) => { label.className = r.numbers[k] === usual[k] ? "" : "changed"; label.title = `w grze: ${usual[k] === true ? "tak" : usual[k] === false ? "nie" : usual[k]}`; };
   for (const [k, name, min, max] of FIELDS) {
-    const label = el("label", {}, el("span", {}, name), el("input", { type: "number", min, max, value: r.numbers[k], oninput(e) {
+    const label = el("label", {}, STAT_ICON[k] ? el("img", { src: statIcon(k), alt: "" }) : null, el("span", {}, name), el("input", { type: "number", min, max, value: r.numbers[k], oninput(e) {
       const v = Math.round(+e.target.value);
       if (e.target.value === "" || !Number.isFinite(v)) return;
       r.numbers[k] = Math.max(min, Math.min(max, v)); mark(label, k); save();
@@ -132,10 +133,10 @@ function openPicker(side, i) {
   $("picker").showModal();
 }
 function about(key) {
-  const c = creatures[key], n = gameNumbers(c), row = (a, b) => el("tr", {}, el("td", {}, a), el("td", {}, el("b", {}, b)));
+  const c = creatures[key], n = gameNumbers(c), row = (a, b, k) => el("tr", {}, el("td", {}, el("img", { src: statIcon(k), alt: "" }), a), el("td", {}, el("b", {}, b)));
   $("about").replaceChildren(icon(key), el("h3", {}, capital(c.name)), el("div", {}, `${REALMS[c.alignment]}, poziom ${c.level}`), el("p", {}, c.long || c.short), tags(c),
-    el("table", {}, row("życie", c.hp), row("obrażenia", c.dmg.join("–")), row("atak / obrona", `${c.attack} / ${c.defense}`), row("ruch", `${n.move} heks.`), row("szybkość", c.speed),
-      n.shots ? row("strzały", `${n.shots}, na ${n.range} heks.`) : ""));
+    el("table", {}, row("życie", c.hp, "hp"), row("obrażenia", c.dmg.join("–"), "dmg0"), row("atak", c.attack, "attack"), row("obrona", c.defense, "defense"), row("ruch", `${n.move} heks.`, "move"), row("szybkość", c.speed, "speed"),
+      n.shots ? row("strzały", `${n.shots}, na ${n.range} heks.`, "shots") : ""));
 }
 function choose(key) {
   const [side, i] = slot;

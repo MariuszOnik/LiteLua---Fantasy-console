@@ -10,6 +10,8 @@ Nowy wpis na górze.
   z gry (`tools/make_web_creatures.py`); bez ikony: katapulta i dwie jednostki z dodatków.
 - `html/piaskownica.html`: skład armii, liczby jednostek, zasady bitwy. Silnik bitwy dostał szybkość i ruch
   jednostki, latanie, brak ucieczki, brak odwetu, podwójny cios/strzał, duże sylwetki.
+- Zionięcie smoka na heksach (także pułk za celem), płomienie, ostrzeżenie o ogniu po swoich; ikony
+  umiejętności, liczb i morale z gry w piaskownicy i bitwie.
 - Odgłosy: jeden na oddział albo każdy żołnierz, do porównania.
 
 ## 2026-12-15 — Odzysk po awarii dysku + mapa w HTML
