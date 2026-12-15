@@ -28,12 +28,12 @@ function groundSides(view) {
 
 // one soldier of a regiment as a sprite (TerrainView.drawSprites)
 function soldierSprite(map, r, a, sides) {
-  const unit = r.unit, k = r.look.size, st = unit.states[a.anim], tex = unit.tex[a.anim];
+  const unit = a.unit || r.unit, k = r.look.size, st = unit.states[a.anim], tex = unit.tex[a.anim];
   const d = st.dirs[UNIT_DIRS[Regiment.direction(a, ...sides)]];
   const loop = a.anim === "wait" || a.anim === "walk", n = d.frames.length - (loop && d.seam ? 1 : 0);
   // in step: one clock for all; otherwise everybody a bit off it
-  const f = loop ? Math.floor(r.clock / r.period(a.anim) + a.phase * n * r.look.loose) % n
-    : Math.min(n - 1, Math.floor(a.since / r.period(a.anim)));
+  const f = loop ? Math.floor((a.clock ?? r.clock) / r.period(a.anim, unit) + a.phase * n * r.look.loose) % n
+    : Math.min(n - 1, Math.floor(a.since / r.period(a.anim, unit)));
   const part = (i) => {
     if (i === undefined || i < 0) return null;
     const [x, y, w, h, ox, oy] = st.rects[i];

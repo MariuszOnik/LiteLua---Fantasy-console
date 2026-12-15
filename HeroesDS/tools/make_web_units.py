@@ -8,6 +8,7 @@ html/data/units/, which is never in git.
 
 Without creatures: every creature of the armies in world/world.lua (W.ARMIES) and the
 scenario. Per creature <key> (spaces -> "_"):
+With "heroes": the heroes' figures (hero.<alignment>_<fighter|archer|mage>_<sex>; "." -> "_").
   <key>/<state>.png     one atlas: the frames and shadows of the state, all directions
   <key>/<state>.wav     the state's sound (sound.<actor>.<state>), when the game has one
   <key>/actor.json      { footprint, states = { <state> = { fps, hit, sound, rects =
@@ -43,10 +44,15 @@ import h4r  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIRS = ("e", "se", "sw", "w", "nw", "ne")          # the hex board's six facings
 STATES = ("wait", "fidget", "prewalk", "walk", "postwalk", "melee", "melee_up", "melee_down",
-          "ranged", "flinch", "die")
+          "ranged", "cast_spell", "flinch", "die")
 LOOPS = ("wait", "walk")                             # states that repeat
 SOUNDS = {"walk": "walk", "melee": "melee", "melee_up": "melee", "melee_down": "melee",
-          "ranged": "ranged", "flinch": "flinch", "die": "die"}
+          "ranged": "ranged", "cast_spell": "cast_spell", "flinch": "flinch", "die": "die"}
+
+
+# the heroes' battle figures, two sexes of each ("heroes" on the command line: them all); Might has no mage
+HEROES = [f"hero.{a}_{k}_{s}" for a in ("life", "order", "death", "chaos", "nature", "might")
+          for k in ("fighter", "archer", "mage") if (a, k) != ("might", "mage") for s in ("male", "female")]
 
 
 def army_creatures():
@@ -136,7 +142,7 @@ def export(lib, key, out_dir, scale):
     actor = key
     res = f"combat_actor.{actor}.h4d"
     act = h4actor.parse(lib.read(res), res)
-    folder = os.path.join(out_dir, key.replace(" ", "_"))
+    folder = os.path.join(out_dir, key.replace(" ", "_").replace(".", "_"))
     os.makedirs(folder, exist_ok=True)
     meta = {"actor": actor, "footprint": act.get("footprint"), "states": {}}
     for state in STATES:
@@ -192,6 +198,8 @@ def main(argv):
     a = p.parse_args(argv)
     lib = h4r.Library(a.data)
     keys = a.creatures or army_creatures()
+    if keys == ["heroes"]:
+        keys = HEROES
     for key in keys:
         try:
             m = export(lib, key, a.out, a.scale)

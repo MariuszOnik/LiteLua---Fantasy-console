@@ -47,6 +47,8 @@ class Battle {
     this.even = even;
     this.nav = nav; this.map = nav.map;
     this.regiments = []; this.fallen = []; this.fled = 0; this.events = [];
+    this.gone = []; this.heroless = [0, 0];       // heroes that ran, all and by the side
+    this.runaways = [];                           // those still on their way
     this.shots = new Shots(this);
   }
 
@@ -64,6 +66,55 @@ class Battle {
       morale: 100, calm: 0, routing: false, rallied: false, kind: own ? creature.key : creature, flies: !!c.fly });
     for (const a of regiment.soldiers) { a.hp = c.hp; a.rest = Math.random(); a.foe = null; a.r = regiment; a.shots = c.shoot ? c.shoot.shots : 0; a.salvo = 0; }
     this.regiments.push(regiment);
+  }
+  // a hero for a regiment that has been added: { name, kind, level, ... }, his pictures
+  lead(r, spec, unit = null) {
+    r.hero = makeHero(r, spec, unit);
+    r.form();
+    for (const a of r.crew) { a.x = a.tx; a.z = a.tz; if (!r.flies) this.nav.pushOut(a); }
+  }
+
+  // ---- heroes (heroes.js)
+  apart(r, q) { const a = this.centre(r), b = this.centre(q); return Math.hypot(a[0] - b[0], a[1] - b[1]) <= HERO.free * r.look.size; }
+  // the hero near enough to command r
+  leader(r) {
+    const q = this.regiments.find((p) => p.hero && p.side === r.side && p.soldiers.length && r.soldiers.length && !p.routing && (p === r || this.apart(p, r)));
+    return q ? q.hero : null;
+  }
+  // can a blow of r reach the hero of q?
+  bares(r, q) { return !!q.hero && this.tactics && (r.trap || this.side(r, q) !== "front"); }
+  hurtHero(q, harm) {
+    const h = q.hero;
+    if (!h || h.hp <= 0) return;
+    h.hp = Math.max(0, h.hp - harm);
+    if (!Regiment.busy(h)) q.play(h, "flinch");
+    this.events.push({ kind: "tactic", r: q, name: "heroHurt" });
+  }
+  // he runs from the field: "guard" (has none left), "wounded" or "rout" (with his regiment)
+  heroLeaves(r, why) {
+    const h = r.hero;
+    r.hero = null; h.why = why; h.foe = null;
+    this.gone.push(h); this.heroless[r.side]++;
+    this.events.push({ kind: "hero", r, hero: h, x: h.x, z: h.z });
+    if (this.deed) this.deed("hero", r).hero = h;
+    for (const q of this.standing(r.side)) this.scare(q, HERO.fear);
+    for (const q of this.standing(1 - r.side)) this.cheer(q, MORALE.cheer);
+    const { p } = this.refuge(r, [h.x, h.z]), way = this.nav.path([h.x, h.z], p, 0.5);
+    h.route = way && way.length > 1 ? new Route(way) : null;
+    h.s = 0; h.clock = 0; h.pace = r.speed * 1.5; r.play(h, "walk");
+    if (h.route) this.runaways.push(h);
+  }
+  heroes(dt) {
+    for (const r of this.regiments) if (r.hero) {
+      if (!r.soldiers.length) this.heroLeaves(r, r.fled ? "rout" : "guard");
+      else if (r.hero.hp <= 0 && !Regiment.busy(r.hero)) this.heroLeaves(r, "wounded");
+    }
+    this.runaways = this.runaways.filter((h) => {
+      h.clock += dt; h.s += h.pace * dt;
+      const p = h.route.get(h.s);
+      h.x = p.x; h.z = p.z; h.hx = p.dx; h.hz = p.dz;
+      return h.s < h.route.length;
+    });
   }
 
   reach(r) { return r.creature.reach * r.look.size / 45.25; }
@@ -110,7 +161,7 @@ class Battle {
     this.events.splice(0, this.told);             // an order given since then may have added some
     const alive = this.regiments.filter((r) => r.soldiers.length);
     this.decide(alive, dt);
-    const all = alive.flatMap((r) => r.soldiers);
+    const all = alive.flatMap((r) => r.crew);
     for (const a of all) a.crowd = 0;
     for (const a of all) if (a.foe && a.r.state === "fight") a.foe.crowd++;
     for (const r of alive) if (r.state === "fight") this.fight(r, dt);
@@ -122,6 +173,7 @@ class Battle {
     this.shots.update(dt, all);
     for (const r of alive) if (!r.routing && r.morale <= 0) this.breaks(r);
     for (const r of alive) r.soldiers = r.soldiers.filter((a) => a.hp > 0);
+    this.heroes(dt);
     for (const a of this.fallen) a.since += dt;
     this.told = this.events.length;
   }
@@ -205,10 +257,10 @@ class Battle {
   // Shooting instead of marching, when there is whom to shoot at: the one it was sent at, or,
   // standing without orders, the nearest -- not one in a fight, there are friends there.
   shoots(r, dt) {
-    if (!r.creature.shoot) return false;
+    if (!this.shots.loaded(r)) return false;
     let q = r.prey;
     if (q) {
-      if (!r.soldiers.some((a) => a.salvo > 0 && a.shots > 0) || this.shots.look(r, q) !== "ready") return false;
+      if (!this.shots.men(r).some((a) => a.salvo > 0 && a.shots > 0) || this.shots.look(r, q) !== "ready") return false;
     } else {
       r.scan = (r.scan || 0) - dt;
       if (r.scan < 0) {
@@ -233,7 +285,7 @@ class Battle {
     r.form();
   }
 
-  scare(r, n) { if (!r.creature.fearless) r.morale -= n; }
+  scare(r, n) { if (!r.creature.fearless) r.morale -= n * (this.leader(r) ? HERO.brave : 1); }
   cheer(r, n) { r.morale = Math.max(r.morale, Math.min(100 * (0.3 + 0.7 * r.soldiers.length / r.began), r.morale + n)); }
 
   // the regiment has had enough; its friends see it, and its foes
@@ -247,8 +299,8 @@ class Battle {
   }
 
   // where to run: far from all the foes, an open place
-  refuge(r) {
-    const c = this.centre(r), foes = this.standing(1 - r.side).map((q) => this.centre(q));
+  refuge(r, c = this.centre(r)) {
+    const foes = this.standing(1 - r.side).map((q) => this.centre(q));
     let best = null;
     for (const far of [18, 9]) for (let i = 0; i < 24; i++) {
       const t = i * Math.PI / 12, p = [c[0] + Math.cos(t) * far, c[1] + Math.sin(t) * far];
@@ -270,7 +322,7 @@ class Battle {
     const { p, from } = r.refuge, c = this.centre(r), dx = p[0] - c[0], dz = p[1] - c[1], d = Math.hypot(dx, dz);
     if (d < 2 && r.fleeing < MORALE.flight - 2) r.refuge = this.refuge(r);
     if (d > 1) { r.dx = dx / d; r.dz = dz / d; }
-    for (const a of r.soldiers) { a.tx = p[0] + (a.x - c[0]) * 0.9; a.tz = p[1] + (a.z - c[1]) * 0.9; a.foe = null; }
+    for (const a of r.crew) { a.tx = p[0] + (a.x - c[0]) * 0.9; a.tz = p[1] + (a.z - c[1]) * 0.9; a.foe = null; }
     if (r.fleeing > 4 && this.canRally(r, 8)) this.rally(r);
     else if (r.fleeing > MORALE.flight) this.leaves(r);
   }
@@ -294,7 +346,8 @@ class Battle {
   // every man of a fighting regiment: whom, where to, and the blow itself
   fight(r, dt) {
     const reach = this.reach(r), enemies = this.foes(r).flatMap((q) => q.soldiers), gap = r.gap;
-    for (const a of r.soldiers) {
+    for (const a of r.crew) {
+      if (a.hero && a.kind === "mage") { a.foe = null; a.tx = a.x; a.tz = a.z; continue; }       // keeps behind his guard
       a.rest -= dt; a.think = (a.think || 0) - dt;
       if (a.foe && a.foe.hp <= 0) { a.foe = null; a.think = 0; }
       if (a.think <= 0) {
@@ -320,7 +373,7 @@ class Battle {
         const up = this.map.heightAt(b.x, b.z) - this.map.heightAt(a.x, a.z);
         r.play(a, up > 10 ? "melee_up" : up < -10 ? "melee_down" : "melee");
         a.struck = false;
-        a.rest = r.length(a.anim) + 0.5 + Math.random() * 1.5;
+        a.rest = r.length(a.anim, a.unit) + 0.5 + Math.random() * 1.5;
         this.events.push({ kind: "melee", r, a });
       }
     }
@@ -337,7 +390,7 @@ class Battle {
   }
 
   land(a) {
-    if (a.hp <= 0 || a.struck !== false || !STRIKE.has(a.anim) || a.since < a.r.hitTime(a.anim)) return;
+    if (a.hp <= 0 || a.struck !== false || !STRIKE.has(a.anim) || a.since < a.r.hitTime(a.anim, a.unit)) return;
     a.struck = true;
     const b = a.foe, r = a.r;
     if (!b || b.hp <= 0 || Math.hypot(a.x - b.x, a.z - b.z) > this.reach(r) * 1.3) return;
@@ -345,7 +398,18 @@ class Battle {
     a.rush = false;
     if (r.due) { this.deliver(r, b); return; }    // turns.js: the stack's blow, reckoned already
     const more = this.tactics && rush ? TACTICS.charge + (r.creature.charging ? 0.6 : 0) : 1;
-    if (r.creature.breath) this.breathe(a, b, more); else this.hurt(b, r, [a.x, a.z], r.creature.dmg, false, more);
+    if (a.hero) this.cleave(a, b, more); else if (r.creature.breath) this.breathe(a, b, more); else this.hurt(b, r, [a.x, a.z], r.creature.dmg, false, more);
+  }
+
+  // a hero's blow does not stop at one man: what is left of its harm goes on to the next
+  cleave(a, b, more) {
+    const [lo, hi] = a.creature.dmg, men = b.r.soldiers.filter((c) => c.hp > 0).sort((c, d) => Math.hypot(c.x - b.x, c.z - b.z) - Math.hypot(d.x - b.x, d.z - b.z));
+    let harm = lo + Math.random() * (hi - lo);
+    for (const c of men) {
+      const dose = Math.min(harm, c.hp / (more * this.force(a.r, [a.x, a.z], c, a.creature)) + 1e-6);
+      this.hurt(c, a.r, [a.x, a.z], [dose, dose], false, more, a.creature);
+      if ((harm -= dose) <= 1e-3) return;
+    }
   }
 
   // Fire does not stop at one man: what is left of its harm goes on to those next to him. The
@@ -370,20 +434,28 @@ class Battle {
   }
   beyond() { return null; }                       // known on hexes only
 
-  bonus() { return 1; }                           // of an ambush: on hexes only
-  // what multiplies the damage of r, from a place, to b
-  force(r, from, b) {
-    const q = b.r, k = this.bonus(r) * q.fortune * r.creature.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1));
+  // of a hero near: a warrior's for blows, an archer's for shots (and of an ambush, on hexes)
+  bonus(r, ranged = false) {
+    const h = this.leader(r);
+    return h && h.kind === (ranged ? "archer" : "fighter") ? 1 + HERO.skill * h.level : 1;
+  }
+  // what multiplies the damage of r, from a place, to b. who: the numbers of who strikes
+  force(r, from, b, who = r.creature, missile = false) {
+    const q = b.r, k = this.bonus(r, missile) * q.fortune * who.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1));
     return this.tactics ? k * (TACTICS[this.side(r, q)] || 1) * this.height(from, [b.x, b.z]) : k;
   }
 
   // a man of r, from a place, has hit b
-  hurt(b, r, from, [lo, hi], missile, more = 1) {
+  hurt(b, r, from, [lo, hi], missile, more = 1, who = r.creature) {
     const q = b.r;
     if (r.due) { if (q === r.due[0].q) this.deliver(r, b); return; }
+    if (q.side !== r.side && this.bares(r, q) && Math.random() < HERO.hit) {       // past the guard
+      this.hurtHero(q, more * (lo + Math.random() * (hi - lo)) * this.force(r, from, b, who, missile) * q.creature.defense / q.hero.creature.defense);
+      return;
+    }
     if (able(q.creature, "block") && Math.random() < 0.3) return;
-    more *= H4.passive(r.creature, q.creature, missile) / (missile ? this.shots.divisor(r, q) : 1);
-    const harm = more * (lo + Math.random() * (hi - lo)) * this.force(r, from, b);
+    more *= H4.passive(who, q.creature, missile) / (missile ? this.shots.divisor(r, q) : 1);
+    const harm = more * (lo + Math.random() * (hi - lo)) * this.force(r, from, b, who, missile);
     // missiles fall on anybody: wounds spread over a regiment would kill nobody for long, so
     // one kills outright as often as its harm is a part of a life, or does nothing
     if (!missile) b.hp -= harm; else if (Math.random() * b.hp < harm) b.hp = 0;

@@ -73,13 +73,15 @@ const RULES = [
   [TACTICS, "high", "wysokość ±", 0, 1, 0.05], [BLOW, "blows", "ciosów w starciu", 1, 5, 1], [BLOW, "guard", "obrona przy „broń się” ×", 1, 4, 0.1],
   [MORALE, "death", "strach od strat", 0, 300, 10], [MORALE, "flank", "strach z flanki", 0, 100, 1], [MORALE, "rear", "strach od tyłu", 0, 100, 1],
   [MORALE, "rout", "strach, gdy ucieka sąsiad", 0, 100, 1], [HEXES, "cover", "pociski w lesie ×", 0, 1, 0.05], [HEXES, "ambush", "cios z zasadzki ×", 1, 4, 0.1], [MORALE, "ambush", "strach z zasadzki", 0, 100, 1],
+  [HERO, "near", "bohater dowodzi na (heksy)", 0, 6, 1], [HERO, "hit", "cios z boku trafia bohatera", 0, 1, 0.05], [HERO, "fear", "strach, gdy ucieka bohater", 0, 100, 5],
 ];
 for (const r of RULES) r.usual = r[0][r[1]];
 const ruleName = (r) => r[1] + (r[0] === MORALE ? "Morale" : "");
 const ruleValue = (box, r) => box.rules[ruleName(r)] ?? r.usual;
 function setRules(values) { for (const r of RULES) r[0][r[1]] = (values && values[ruleName(r)]) ?? r.usual; }
 
-// ---- the sandbox's armies: { armies: [[{ key, numbers }, ...] x 2], rules }
+// ---- the sandbox's armies: { armies: [[{ key, numbers, hero }, ...] x 2], rules }; hero: none or
+// one of data/heroes.json with a level (heroes.js)
 const SANDBOX = "heroesds.piaskownica";
 // saved before the size of a hex was a number
 function oldMove(m) {
@@ -94,6 +96,7 @@ function loadSandbox(creatures) {
   if (!s || !Array.isArray(s.armies) || s.armies.length !== 2) s = { armies: [["pikeman", "pikeman", "crossbowman"].map(regiment), ["orc", "orc", "orc"].map(regiment)], rules: {} };
   s.rules = s.rules || {}; oldMove(s); s.options = mixOf(s.options); s.mix = s.mix || "";
   for (const army of s.armies) for (const r of army) if (creatures[r.key]) r.numbers = { ...gameNumbers(creatures[r.key]), ...r.numbers };
+  for (const army of s.armies) army.filter((r) => r.hero).slice(1).forEach((r) => delete r.hero);       // one in an army
   s.armies = s.armies.map((army) => army.filter((r) => creatures[r.key]).slice(0, 4));
   return s;
 }

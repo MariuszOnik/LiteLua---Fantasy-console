@@ -49,7 +49,7 @@
 <div id="error"></div>
 <script>
 // always the files as they are now: the plain server lets the browser keep old ones beside new
-for (const f of ["gl3d.js", "h4map.js", "terrain.js", "regiment.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js", "creatures.js", "army.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`);
+for (const f of ["gl3d.js", "h4map.js", "terrain.js", "regiment.js", "heroes.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js", "creatures.js", "army.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`);
 </script>
 <script>
 "use strict";
@@ -59,7 +59,16 @@ const mapName = params.get("mapa") || "test";
 const look = { files: 10, size: 0.5, pace: 1, loose: 1 };     // of all regiments
 const times = (v) => String(Math.round(v * 100) / 100).replace(".", ",");
 const NAMES = ["I", "II", "III", "IV"], COLORS = ["#5b2a8c", "#4d5a2a"], LOOKS = { front: "", get flank() { return `z flanki ×${times(TACTICS.flank)}`; }, get rear() { return `od tyłu ×${times(TACTICS.rear)}`; } };
-const TELL = { charge: "Szarża!", brace: "Na piki!", flank: "Z flanki!", rear: "Od tyłu!", rout: "Uciekają!", rally: "Wracają!", answer: "Odwet!", fire: "W ogniu!", good: "Dobre morale!", bad: "Złe morale!", lucky: "Szczęście!", unlucky: "Pech!", hide: "Ukryci", found: "Wykryci!", ambush: "Zasadzka!" };
+const TELL = { charge: "Szarża!", brace: "Na piki!", flank: "Z flanki!", rear: "Od tyłu!", rout: "Uciekają!", rally: "Wracają!", answer: "Odwet!", fire: "W ogniu!", good: "Dobre morale!", bad: "Złe morale!", lucky: "Szczęście!", unlucky: "Pech!", hide: "Ukryci", found: "Wykryci!", ambush: "Zasadzka!", heroHurt: "Bohater ranny!" };
+// heroes (heroes.js): what is said of them
+const HERO_SKILL = { fighter: "biją", archer: "strzelają" };
+const WHY = { guard: ["stracił gwardię i ucieka z pola", "straciła gwardię i ucieka z pola"], wounded: ["jest ciężko ranny i ucieka z pola", "jest ciężko ranna i ucieka z pola"], rout: ["ucieka z pola ze swoim pułkiem", "ucieka z pola ze swoim pułkiem"] };
+const gone = (h) => `<b style="color:${COLORS[h.r.side]}">${h.name}</b> ${WHY[h.why][h.female ? 1 : 0]}`;
+function heroWords(r) {
+  const h = r.hero, l = battle.leader(r);
+  if (h) return `<img src="${ICON("hero/" + h.id)}" onerror="this.remove()"> <b>${h.name}</b>, ${HERO_KINDS[h.kind]} ${h.level} poz. · życie ${Math.ceil(h.hp)}/${h.full}`;
+  return l ? `dowodzi nimi ${l.name}: mniej strachu${HERO_SKILL[l.kind] ? `, ${HERO_SKILL[l.kind]} o ${Math.round(HERO.skill * l.level * 100)}% mocniej` : ""}` : "";
+}
 const spiritWords = (r) => { const m = battle.spirit(r); return `<img src="data/icons/morale/${m}.png" onerror="this.remove()"> morale ${m > 0 ? "+" : ""}${m} (kolejność)`; };
 const moraleWords = (r) => `<img src="${moraleIcon(r.morale)}" onerror="this.remove()"> morale ${Math.max(0, Math.round(r.morale))}${r.morale < MORALE.low ? " — zaraz uciekną" : ""}`;
 let mode = { tury: "turns", heksy: "hexes" }[params.get("tryb")] || "live";
@@ -157,7 +166,7 @@ function army(side) {
   if (box) return box.armies[side].map((q) => {
     const unit = units[q.key], c = battleCreature(q.key, creatures[q.key], q.numbers);
     c.reach = Math.max(70, Math.min(160, unit.wide * 0.6 + 30)) + (q.numbers.brace ? 40 : 0);
-    return { creature: c, unit, count: q.numbers.count, bulk: Math.max(1, Math.min(2, Math.max(unit.wide, unit.tall * 0.8) / 95)), back: c.shy };
+    return { creature: c, unit, count: q.numbers.count, bulk: Math.max(1, Math.min(2, Math.max(unit.wide, unit.tall * 0.8) / 95)), back: c.shy || (q.hero && q.hero.kind !== "fighter"), hero: q.hero };
   });
   const n = +$("sides").value, bows = Math.min(n, +$("bows").value), one = (creature, count, back) => ({ creature, unit: units[creature], count, bulk: 1, back });
   return Array.from({ length: n }, (_, i) => (side ? one("orc", +$("orcs").value) : i < n - bows ? one("pikeman", +$("pikes").value) : one("crossbowman", +$("pikes").value, true)));
@@ -181,6 +190,7 @@ function restart() {
         const q = row[i], r = new Regiment(nav, ...p, { ...look, count: q.count, files: Math.min(10, hexFiles(q.count) + 3), bulk: q.bulk }, dir, q.unit);
         r.name = nextName(side);
         battle.add(r, side, q.creature);
+        if (q.hero) battle.lead(r, q.hero, units[heroUnit(q.hero)]);
       });
     }
   }
@@ -190,7 +200,7 @@ function restart() {
 // the hexes as big as the largest regiment needs; the armies at both ends of the board
 function restartHexes() {
   const armies = [army(0), army(1)];
-  view.setHexWidth(Math.max(...armies.flat().map((q) => hexWidth(q.count, look.size * q.bulk)), hexWidth(20, look.size)));
+  view.setHexWidth(Math.max(...armies.flat().map((q) => hexWidth(q.count + (q.hero ? 1 : 0), look.size * q.bulk)), hexWidth(20, look.size)));
   board = HexBoard.choose(nav, view.hexes, 10, 7, (field.from[0] + field.to[0]) / 2, (field.from[1] + field.to[1]) / 2);
   look.pace = 1.8;
   battle = new HexBattle(nav, board, $("even").checked, $("tactics").checked, $("morale").checked);
@@ -202,9 +212,10 @@ function restartHexes() {
       const x = side ? (behind ? 9 : 8) : behind ? 1 : 2, want = board.index(x, Math.round((i + 0.5) * 7 / row.length - 0.5)), dir = side ? 3 : 0;
       const hex = [...board.kinds.keys()].filter((h) => board.open(h) && !battle.at(h)).sort((a, b) => board.far(a, want) - board.far(b, want))[0];
       if (hex === undefined) return;
-      const r = new Regiment(nav, ...board.centre(hex), { ...look, count: q.count, files: hexFiles(q.count), bulk: q.bulk }, HEX_WAYS[dir], q.unit);
+      const r = new Regiment(nav, ...board.centre(hex), { ...look, count: q.count, files: hexFiles(q.count + (q.hero ? 1 : 0)), bulk: q.bulk }, HEX_WAYS[dir], q.unit);
       r.name = nextName(side);
       battle.put(r, side, q.creature, hex, dir);
+      if (q.hero) battle.lead(r, q.hero, units[heroUnit(q.hero)]);
     });
   }
 }
@@ -309,6 +320,15 @@ function placeTokens(dt) {
   }
   on.forEach((r, i) => { const p = spots.get(r); if (p) { p[0] += (to[i][0] - p[0]) * k; p[1] += (to[i][1] - p[1]) * k; } else spots.set(r, to[i]); });
 }
+// a hero's portrait in a ring that shows his life
+function drawHero(g, h, x, y, size) {
+  const pic = face("hero/" + h.id);
+  g.save(); g.beginPath(); g.arc(x, y, size, 0, 7); g.fillStyle = "#2a1c10"; g.fill(); g.clip();
+  if (pic) g.drawImage(pic, x - size * 1.06, y - size * 1.06, size * 2.12, size * 2.12);
+  g.restore();
+  g.strokeStyle = "#1c1208"; g.lineWidth = 5; g.beginPath(); g.arc(x, y, size, 0, 7); g.stroke();
+  g.strokeStyle = "#ffd84a"; g.lineWidth = 3; g.beginPath(); g.arc(x, y, size, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.max(0.02, h.hp / h.full)); g.stroke();
+}
 const spot = (r) => (flat() && spots.get(r)) || battle.centre(r);
 function drawTokens(g) {
   const size = tokenSize(), now = chosen(), tags = [];
@@ -330,6 +350,7 @@ function drawTokens(g) {
     g.strokeStyle = colour; g.lineWidth = size * 0.2; g.beginPath(); g.arc(x, y, size, 0, 7); g.stroke();
     // the living as a part of the ring
     g.strokeStyle = r.side ? "#b8d060" : "#c080ff"; g.beginPath(); g.arc(x, y, size, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * r.soldiers.length / r.began); g.stroke();
+    if (r.hero) drawHero(g, r.hero, x - size * 0.95, y - size * 0.8, size * 0.5);
     tags.push([r, x, y, colour]);
   }
   // the words over all the icons
@@ -465,6 +486,7 @@ function tipHex() {
     out.push(`<b>${q.creature.many} ${q.name}</b>: ${q.soldiers.length}`);
     if (mode !== "live" && battle.ordered()) out.push(spiritWords(q));
     if (battle.morale) out.push(q.routing ? "uciekają" : moraleWords(q));
+    if (heroWords(q)) out.push(heroWords(q));
     if (q.guard) out.push(`broni się: obrona ×${times(BLOW.guard)}`);
     if (!w || w.q !== q) { const c = q.creature; out.push(`atak ${c.attack} · obrona ${c.defense} · życie ${c.hp} · obrażenia ${c.dmg.join("–")}`); if (q.answered) out.push("już oddał w tej rundzie"); }
   }
@@ -473,6 +495,7 @@ function tipHex() {
     out.push(w.act === "melee" ? `<b>atak: ${SIDES[o.side]}</b>` : `<b>strzał</b>${o.side === "front" ? "" : " · " + SIDES[o.side]}`);
     if (w.act === "melee" && o.charge === true) out.push(`szarża: pierwszy cios ×${times(TACTICS.charge + (r.creature.charging ? 0.6 : 0))}`);
     if (w.act === "melee" && o.charge === "stopped") out.push("<b>uwaga: piki zatrzymają szarżę</b>");
+    if (q.hero && battle.tactics && (r.trap || o.side !== "front")) out.push(`<b>co ${Math.round(1 / HERO.hit)}. cios dosięgnie bohatera</b>`);
     if (r.trap) out.push(`<b>z zasadzki: ×${times(HEXES.ambush)}, bez odwetu</b>`);
     const h = Math.round((o.height - 1) * 100);
     if (Math.abs(h) >= 5) out.push(h > 0 ? `z góry +${h}%` : `pod górę ${h}%`);
@@ -546,6 +569,7 @@ function tip() {
   const o = battle.odds(r, q), shot = battle.shots.look(r, q), out = [`<b>${q.creature.many} ${q.name}</b>: ${q.soldiers.length}`];
   if (mode !== "live" && battle.ordered()) out.push(spiritWords(q));
   if (battle.morale) out.push(q.routing ? "uciekają" : moraleWords(q));
+  if (heroWords(q)) out.push(heroWords(q));
   if (mode !== "live") {
     if (!shot || shot === "far") out.push(battle.canStrike(q) ? "w zasięgu tej tury" : "za daleko — tylko podejdziemy");
     if (q.answered && !shot) out.push("już nie odda w tej rundzie");
@@ -636,7 +660,8 @@ function fading(things) {
 function sprites() {
   if (flat()) return [];
   const sides = groundSides(view), out = battle.fallen.map((a) => Object.assign(soldierSprite(map, a.r, a, sides), { low: 0.8 }));
-  for (const r of battle.regiments) if (!veiled(r)) for (const a of r.soldiers) out.push(soldierSprite(map, r, a, sides));
+  for (const r of battle.regiments) if (!veiled(r)) for (const a of r.crew) out.push(soldierSprite(map, r, a, sides));
+  for (const h of battle.runaways) out.push(soldierSprite(map, h.r, h, sides));
   return out;
 }
 
@@ -765,6 +790,7 @@ function doing(d) {
 }
 function deedWords(d) {
   if (d.secret && watcher() >= 0 && d.r.side !== watcher()) return "<i>wróg się skrada…</i>";
+  if (d.hero) return gone(d.hero);
   if (d.found) return `${called(d.r)} wpadają na ukrytych: ${called(d.found)}`;
   if (d.what === "move") return `${called(d.r)} przesuwają się`;
   if (d.what === "wait") return `${called(d.r)} czekają`;
@@ -821,6 +847,12 @@ function help() {
   ${row("w ukryciu", "Pułk, który skończył turę w lesie bez wroga obok, znika. Wróg wie tylko, gdzie wszedł (znak „?”). Nie kryją się latający i jednostki 4. poziomu.")}
   ${row("z zasadzki", `Pierwszy atak albo strzał z ukrycia: obrażenia ×${x(HEXES.ambush)}, cel traci ${MORALE.ambush} morale i nie oddaje.`)}
   ${row("wykryci", "Kto wejdzie na heks obok ukrytych, odkrywa ich i musi stanąć. Wykryci mogą jeszcze w swojej najbliższej turze uderzyć z zasadzki.")}</dl>
+  <h3>Bohater</h3><dl>
+  ${row("gwardia", "Pułk, w którym stoi. Idzie i walczy razem z nią; gwardziści giną pierwsi. Złoty pierścień portretu to jego życie.")}
+  ${row("ranny", `Z przodu jest bezpieczny. Atak z boku, od tyłu albo z zasadzki: co ${Math.round(1 / HERO.hit)}. cios trafia w niego.`)}
+  ${row("dowodzi", `Swoim i pułkami do ${HERO.near} heksów: tracą o ${Math.round((1 - HERO.brave) * 100)}% mniej morale. Przy wojowniku mocniej biją, przy łuczniku mocniej strzelają (+${Math.round(HERO.skill * 100)}% za każdy poziom).`)}
+  ${row("ucieka z pola", `Gdy zostanie bez gwardii albo ciężko ranny. Przeżyje, ale jego armia traci ${HERO.fear} morale.`)}
+  ${row("mag", "Na razie tylko dowodzi. Czary będą w następnym kroku.")}</dl>
   <h3>Ile obrażeń</h3>
   ${battle.stacked() ? `<p>Heroes IV, cały oddział naraz:<br><b>suma rzutów wszystkich × atak / obrona</b>${t ? " × kierunek × wysokość × szarża" : ""}</p><p>Zabici = obrażenia / życie jednego, reszta zostaje jako rana.</p>`
     : `<p>Każdy żołnierz bije sam, do ${BLOW.blows} razy:<br><b>rzut × atak / obrona</b>${t ? " × kierunek × wysokość × szarża" : ""}</p><p>„Zwykle 120–180” znaczy: tak kończy się około 9 starć na 10. Dokładnie się nie da, bo nie każdy dosięgnie wroga.</p>`}
@@ -851,6 +883,7 @@ function drawShields(g) {
     const p = shield(r);
     if (!p) continue;
     const [x, y] = p, acts = mode !== "live" && battle.current === r;
+    if (r.hero) drawHero(g, r.hero, x - 35, y, 14);
     g.fillStyle = r.routing ? "#8a8578" : COLORS[r.side]; g.strokeStyle = r === now || acts ? "#ffd84a" : "#1c1208"; g.lineWidth = r === now || acts ? 3 : 1.5;
     g.beginPath(); g.moveTo(x - 20, y - 10); g.lineTo(x + 20, y - 10); g.lineTo(x + 20, y + 7); g.lineTo(x, y + 13); g.lineTo(x - 20, y + 7); g.closePath(); g.fill(); g.stroke();
     g.fillStyle = "#1c1208"; g.fillRect(x - 17, y - 8, 34, 3);
@@ -862,6 +895,15 @@ function drawShields(g) {
     g.fillStyle = "#fff4d8"; g.font = "bold 12px Georgia, serif"; g.fillText(`${r.name}·${r.soldiers.length}`, x, y + 4);
     const word = r.routing ? "ucieka" : r.hidden ? "w ukryciu" : r.guard ? "broni się" : r.creature.shy ? `strzały: ${Math.round(r.soldiers.reduce((n, a) => n + a.shots, 0) / r.soldiers.length)}` : "";
     if (word) { g.font = "11px Georgia, serif"; g.strokeStyle = "#000"; g.lineWidth = 3; g.strokeText(word, x, y + 21); g.fillText(word, x, y + 21); }
+  }
+  // a hero running from the field
+  for (const h of battle.runaways) {
+    const p = at(h.x, h.z);
+    if (!p) continue;
+    const y = p[1] - (flat() ? 0 : 95 * look.size * view.cam.scale + 18);
+    drawHero(g, h, p[0], y, 14);
+    g.font = "bold 13px Georgia, serif"; g.fillStyle = "#fff4d8"; g.strokeStyle = "#000"; g.lineWidth = 3.5;
+    g.strokeText("ucieka z pola", p[0], y + 24); g.fillText("ucieka z pola", p[0], y + 24);
   }
   // where a hidden foe was seen last
   for (const r of battle.regiments) {
@@ -897,13 +939,14 @@ function report() {
   const out = [`<b>${SIDE[0]} ${men(0)} : ${men(1)} ${SIDE[1].toLowerCase()}</b>`];
   if (end) out.push(`<b>${`Wygrali ${SIDE[own.length ? 0 : 1].toLowerCase()}!`}</b>`);
   if (battle.fled) out.push(`uciekło z pola: ${battle.fled}`);
+  for (const h of battle.gone) out.push(gone(h));
   if (note) out.push(`<b>${note}</b>`);
   if (results.live) out.push("<i>Na żywo:</i> " + results.live);
   if (results.turns) out.push("<i>Tury:</i> " + results.turns);
   if (results.hexes) out.push("<i>Heksy:</i> " + results.hexes);
   if (mode !== "live") {
     const r = battle.current;
-    $("order").innerHTML = battle.phase === "over" ? "Koniec bitwy" : !r ? "" : veiled(r) ? `Runda ${battle.round} · wróg się skrada…` : `${box ? `<img src="${ICON(r.kind)}" onerror="this.remove()" title="${(r.creature.long || "").replace(/"/g, "&quot;")}">` : ""}Runda ${battle.round} · <b>${r.creature.many} ${r.name}</b>${chosen() ? " — twój rozkaz" : ""}`;
+    $("order").innerHTML = battle.phase === "over" ? "Koniec bitwy" : !r ? "" : veiled(r) ? `Runda ${battle.round} · wróg się skrada…` : `${box ? `<img src="${ICON(r.kind)}" onerror="this.remove()" title="${(r.creature.long || "").replace(/"/g, "&quot;")}">` : ""}Runda ${battle.round} · <b>${r.creature.many} ${r.name}</b>${r.hero ? ` i ${r.hero.name}` : ""}${chosen() ? " — twój rozkaz" : ""}`;
     if (r && !chosen() && !veiled(r)) { const d = battle.deeds[battle.deeds.length - 1]; if (d && !d.lost) $("order").innerHTML += doing(d); }
     $("wait").disabled = !chosen() || r.later || !battle.queue.length; $("defend").disabled = $("auto1").disabled = !chosen();
     const c = chosen();
@@ -930,7 +973,8 @@ function frame(now) {
       else if (e.kind === "engage") {
         if (e.r.morale <= 0) continue;
         if (mode === "live" && $("auto").checked && mine(e.r)) pause(true, `PAUZA: ${e.r.creature.many} ${e.r.name} w walce`);
-      } else if (loud) sounds.play(e.r.unit, e.kind, e.r, $("sound").value === "each");
+      } else if (e.kind === "hero") { if (loud) sounds.play(e.hero.unit, "flinch"); }
+      else if (loud) sounds.play((e.a && e.a.unit) || e.r.unit, e.kind, e.r, $("sound").value === "each");
     }
     for (const s of shouts) s.age += dt;
     for (const f of flames) f.age += dt;
@@ -979,7 +1023,7 @@ function frame(now) {
     $("mixName").textContent = "Zasady: " + (mixName(box) || "własny miks");
     $("sandbox").textContent = "Zmień jednostki i zasady"; $("name0").textContent = "fioletowi"; $("name1").textContent = "zieloni";
   }
-  const kinds = box ? [...new Set(box.armies.flat().map((q) => q.key))] : ["pikeman", "orc", "crossbowman"];
+  const kinds = box ? [...new Set(box.armies.flat().flatMap((q) => [q.key, ...(q.hero ? [heroUnit(q.hero)] : [])]))] : ["pikeman", "orc", "crossbowman"];
   const [list] = await Promise.all([Promise.all(kinds.map((k) => loadUnit(view, k.replace(/ /g, "_")))), view.loadTerrain("data/terrain/")]);
   units = Object.fromEntries(kinds.map((k, i) => [k, list[i]]));
   map = new H4Map(await res.json());

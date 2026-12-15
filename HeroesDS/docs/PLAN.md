@@ -83,6 +83,12 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   wszystkich `.h4c` w folderze. Mapa wąwozu Mańka: `h4cmp1`.
 - **Pomysł: własny edytor terenu w przeglądarce** (malowanie z przejściami, rzeźbienie, obiekty) z zapisem we
   własnym formacie; zapis do `.h4c` ryzykowny (5 nieznanych bajtów na pole).
+- **Bohater z gwardią** (`html/heroes.js`, `regiment.hero`; krok 1 z 3): stoi w środku pułku, nie liczy się do jego
+  stanu. Wojownik bije (nadmiar przechodzi na następnego), łucznik strzela, choćby sam wśród pikinierów, mag na razie tylko
+  dowodzi. Cios z boku, od tyłu albo z zasadzki w 20% trafia jego. Do 2 heksów własne pułki tracą 30% mniej morale
+  i biją/strzelają o 2% za poziom mocniej. Bez gwardii albo przy życiu 0 ucieka z pola (`battle.gone`, dla kampanii),
+  armia traci 20 morale. Wybór w piaskownicy (jeden na armię). Dane: `tools/make_web_heroes.py`, `make_web_units.py <Data> heroes`.
+  Dalej: krok 2 — sześć czarów (klatki `cast_spell` już wyeksportowane dla bohaterów), krok 3 — czaruje komputer.
 - **Las i zasadzka** (`hexbattle.js`, zasada `ambush`): kto skończy turę w lesie bez wroga obok, jest niewidoczny
   (`hidden`; wróg zna tylko `last`, znak „?”). Cios albo strzał z ukrycia (`trap`): ×1,5, −15 morale, bez odwetu. Kto
   wejdzie obok ukrytych, odkrywa ich i staje, a oni zachowują zasadzkę na swoją najbliższą turę. Latający

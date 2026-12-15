@@ -4,8 +4,8 @@
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
 const html = path.join(__dirname, "..", "html");
 const ctx = vm.createContext({ console, Math });
-for (const f of ["h4map.js", "regiment.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js"]) vm.runInContext(fs.readFileSync(path.join(html, f), "utf8"), ctx);
-const { H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth, MIXES } = vm.runInContext("({ H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth, MIXES })", ctx);
+for (const f of ["h4map.js", "regiment.js", "heroes.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js"]) vm.runInContext(fs.readFileSync(path.join(html, f), "utf8"), ctx);
+const { H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth, MIXES, HERO, heroNumbers } = vm.runInContext("({ H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth, MIXES, HERO, heroNumbers })", ctx);
 
 function meadow(closed, size = 48) {
   const mid = (size - 1) / 2, order = [], corners = new Set();
@@ -337,6 +337,82 @@ function hexes(army, closed = () => false, height = null) {
     let s = 0;
     while (b.phase !== "over" && s < 1500) { b.update(1 / 60); s += 1 / 60; }
     assert.strictEqual(b.phase, "over", "no end by the rules of Heroes IV");
+  }
+}
+{ // a hero with his guard: in the middle, counts for none, commands, is struck past the guard from behind only, runs when it is dead
+  const calm = (b, r) => { for (let i = 0; i < 8 && b.current !== r; i++) b.defend(b.current); assert(b.current === r, "not its turn"); };
+  const done = (b) => { for (let i = 0; i < 60 * 60 && !["order", "over"].includes(b.phase); i++) b.update(1 / 60); };
+  const hero = (kind, level = 5) => ({ name: "Test", kind, level });
+  assert.deepStrictEqual({ ...heroNumbers("fighter", 5), dmg: [...heroNumbers("fighter", 5).dmg] }, { hp: 140, dmg: [22, 33], attack: 15, defense: 15, shoot: null });
+  for (const mix of ["Nasze zasady", "Heroes IV"]) {
+    const b = hexes([[0, "pikeman", 4, 3, 0, 12], [0, "pikeman", 3, 1, 0, 20], [0, "pikeman", 1, 3, 0, 20], [1, "orc", 5, 3, 3, 10]]), [g, near, far, o] = b.regiments;
+    b.useMix(MIXES[mix].options); b.computer = [false, false];
+    for (const r of b.regiments) { r.creature.dice = r.creature.dmg; r.creature.speed = 5; }
+    const before = b.forecast(g, o, false, { edge: 1, steps: 0 });
+    b.lead(g, hero("fighter"));
+    const h = g.hero, c = b.centre(g);
+    assert.strictEqual(g.soldiers.length, 12);
+    assert(Math.hypot(h.x - c[0], h.z - c[1]) < g.gap * 1.1, "in the middle");
+    assert(b.leader(g) === h && b.leader(near) === h && !b.leader(far) && !b.leader(o));
+    assert(Math.abs(b.bonus(near) - 1.1) < 1e-9 && b.bonus(near, true) === 1 && b.bonus(far) === 1);
+    assert(b.forecast(g, o, false, { edge: 1, steps: 0 }).dmg[1] > before.dmg[1], "he strikes too");
+    const m = near.morale; b.scare(near, 10); assert.strictEqual(near.morale, m - 7); near.morale = m;
+    // from the front: never him
+    calm(b, o); assert(b.attack(o, g, o.hex, "melee")); done(b);
+    assert.strictEqual(h.hp, 140);
+    for (let i = 0; i < 60; i++) b.update(1 / 60);
+    if (!o.soldiers.length) continue;
+    // moves with them
+    calm(b, g); const to = b.board.index(4, 4);
+    if (b.reachable.has(to)) { assert(b.march(g, ...b.board.centre(to))); done(b); const d = b.centre(g); assert(Math.hypot(h.x - d[0], h.z - d[1]) < g.gap * 1.6, "left behind"); }
+  }
+  let hurt = 0;
+  for (const mix of ["Nasze zasady", "Heroes IV"]) {
+    const b = hexes([[0, "pikeman", 4, 3, 0, 12], [1, "orc", 3, 3, 0, 40], [1, "orc", 8, 5, 3, 40]]), [g, o] = b.regiments;
+    b.useMix({ ...MIXES[mix].options, tactics: "ours" }); b.computer = [false, false];
+    for (const r of b.regiments) { r.creature.dice = r.creature.dmg; r.creature.speed = 5; }
+    b.lead(g, hero("mage", 1)); const h = g.hero;
+    calm(b, o); assert(b.attack(o, g, o.hex, "melee")); done(b);
+    hurt += h.full - h.hp;
+    // the guard dead: he runs, alive
+    if (g.soldiers.length) { for (const a of g.soldiers) a.hp = 0; b.update(1 / 60); }
+    b.update(1 / 60);
+    assert(!g.hero && b.gone[0] === h && h.why === "guard" && b.runaways.includes(h) && b.heroless[0] === 1);
+    const from = [h.x, h.z];
+    assert(b.deeds.some((d) => d.what === "hero" && d.hero === h));
+    for (let i = 0; i < 60 * 20; i++) b.update(1 / 60);
+    assert(!b.runaways.length && Math.hypot(h.x - from[0], h.z - from[1]) > 5, "has run");
+  }
+  assert(hurt > 0, "struck from behind he is wounded");
+  { // wounded to the end he leaves his guard
+    const b = hexes([[0, "pikeman", 4, 3, 0, 12], [1, "orc", 8, 3, 3, 10]]), [g] = b.regiments;
+    b.lead(g, hero("fighter")); const m = g.morale;
+    b.hurtHero(g, 999); for (let i = 0; i < 120; i++) b.update(1 / 60);
+    assert(!g.hero && b.gone[0].why === "wounded" && g.soldiers.length === 12 && g.morale < m);
+  }
+  { // an archer shoots alone from among pikemen, in both ways of reckoning
+    for (const mix of ["Nasze zasady", "Heroes IV"]) {
+      const b = hexes([[0, "pikeman", 2, 3, 0, 8], [1, "orc", 6, 3, 3, 30]]), [g, o] = b.regiments;
+      b.useMix(MIXES[mix].options); b.computer = [false, false]; b.lead(g, hero("archer", 10)); for (const a of o.soldiers) a.shots = 0;
+      for (const r of b.regiments) { r.creature.dice = r.creature.dmg; r.creature.speed = 5; }
+      calm(b, g); assert.strictEqual(b.shots.look(g, o), "ready"); assert(b.forecast(g, o, true, { edge: 1, steps: 0 }).dmg[1] > 0);
+      assert(b.attack(g, o, -1, "shoot")); done(b);
+      assert(g.hero.shots < 12, "has shot"); assert.strictEqual(g.soldiers.length, 8);
+    }
+  }
+  { // live and in turns without hexes; and the computer with heroes on both sides to the end
+    const t = setup(12, 30); t.b.lead(t.p, hero("fighter")); t.b.attack(t.p, t.o); run(t, 60, over(t));
+    let gone = 0;
+    for (let n = 0; n < 4; n++) {
+      const b = hexes([[0, "pikeman", 1, 1, 0, 20], [0, "pikeman", 0, 3, 0, 12], [0, "pikeman", 1, 5, 0, 20], [1, "orc", 8, 1, 3, 30], [1, "orc", 9, 3, 3, 12], [1, "orc", 8, 5, 3, 30]]);
+      if (n % 2) { b.useMix(MIXES["Heroes IV"].options); for (const r of b.regiments) { r.creature.dice = r.creature.dmg; r.creature.speed = 5; } }
+      b.lead(b.regiments[1], hero(["fighter", "archer", "mage"][n % 3])); b.lead(b.regiments[4], hero("mage"));
+      b.computer = [true, true]; for (const r of b.regiments) r.alone = true;
+      let k = 0;
+      for (; k < 60 * 1500 && b.phase !== "over"; k++) b.update(1 / 60);
+      assert.strictEqual(b.phase, "over", "no end with heroes"); gone += b.gone.length;
+    }
+    console.log(`heroes: ${gone} of 8 ran`);
   }
 }
 { // whole battles by the computer on both sides

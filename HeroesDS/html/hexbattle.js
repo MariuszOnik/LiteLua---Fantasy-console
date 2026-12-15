@@ -96,7 +96,7 @@ class HexShots extends Shots {
   reach(r, a, b) {
     if (this.battle.mix.shooting === "h4") return 99;
     const up = this.battle.tactics ? this.battle.board.height(a) - this.battle.board.height(b) : 0;
-    return (r.creature.hexes ?? HEXES.shoot[r.kind]) + (up >= HEXES.highest ? 2 : up >= HEXES.higher ? 1 : up <= -HEXES.higher ? -1 : 0);
+    return (r.creature.shoot ? r.creature.hexes ?? HEXES.shoot[r.kind] : HERO.range) + (up >= HEXES.highest ? 2 : up >= HEXES.higher ? 1 : up <= -HEXES.higher ? -1 : 0);
   }
   look(r, q) {
     const { board } = this.battle;
@@ -127,7 +127,8 @@ class HexBattle extends TurnBattle {
   // last: the hex where it was seen last
   unseen(q, side) { return q.side !== side && !!q.hidden; }
   hides(r, hex = r.hex) { return this.mix.ambush === "ours" && !r.creature.fly && r.creature.level !== 4 && this.board.kinds[hex] === HEX.forest; }
-  bonus(r) { return r === this.current && r.trap ? HEXES.ambush : 1; }
+  bonus(r, ranged) { return super.bonus(r, ranged) * (r === this.current && r.trap ? HEXES.ambush : 1); }
+  apart(r, q) { return this.board.far(r.hex, q.hex) <= HERO.near; }
   reveal(q) { if (q.hidden) { q.hidden = false; this.events.push({ kind: "tactic", r: q, name: "found" }); } }
   lurkers(hex, side) { return this.foesBeside(hex, side).filter((q) => q.hidden); }
   // r's turn is over
@@ -304,11 +305,14 @@ class HexBattle extends TurnBattle {
   }
   approach(r, foes) {
     const wood = (r.lurk || 0) < 3 ? 1.3 : 0;     // rather through a wood, and it may stay there for some turns
+    // a hero goes behind his army, not before it
+    const front = foes.length && r.hero ? Math.min(...this.standing(r.side).filter((p) => p !== r).map((p) => Math.min(...foes.map((q) => this.board.far(p.hex, q.hex))))) : 0;
+    const ahead = (i) => (front < Infinity && front && Math.min(...foes.map((q) => this.board.far(i, q.hex))) <= front ? 4 : 0);
     let best = null;
     for (const q of foes) {
       const ways = this.ways(q.hex);
       for (const [i, h] of this.reachable) {
-        const d = ways.has(i) ? ways.get(i) + h.cost * 0.01 - (this.hides(r, i) ? wood : 0) : Infinity;
+        const d = ways.has(i) ? ways.get(i) + h.cost * 0.01 - (this.hides(r, i) ? wood : 0) + ahead(i) : Infinity;
         if (d < Infinity && (!best || d < best.d)) best = { d, i };
       }
     }
@@ -335,7 +339,7 @@ class HexBattle extends TurnBattle {
 
   settle(r, other) {
     if (!r.soldiers.length) { r.state = "stand"; return; }
-    for (const a of r.soldiers) a.blows = 0;
+    for (const a of r.crew) a.blows = 0;
     this.turn(r, other.soldiers.length ? this.board.dir(r.hex, other.hex) : r.dir);
   }
 
@@ -386,8 +390,8 @@ class HexBattle extends TurnBattle {
   }
 
   cover(q) { return this.board.kinds[q.hex] === HEX.forest ? HEXES.cover : 1; }
-  hurt(b, r, from, dmg, missile, more = 1) {
-    super.hurt(b, r, from, dmg, missile, more * (missile ? this.cover(b.r) : 1));
+  hurt(b, r, from, dmg, missile, more = 1, who = r.creature) {
+    super.hurt(b, r, from, dmg, missile, more * (missile ? this.cover(b.r) : 1), who);
   }
 
   // the computer's order: the best blow or shot there is, otherwise nearer
@@ -395,14 +399,16 @@ class HexBattle extends TurnBattle {
     const foes = this.standing(1 - r.side).filter((q) => !q.hidden);
     let best = null;
     for (const q of foes) {
-      const weak = Math.sqrt(30 / q.soldiers.length) * (this.morale && q.morale < 40 ? 1.4 : 1);
+      // a hero few men guard is worth more than they are
+      const weak = Math.sqrt(30 / Math.max(q.hero ? 12 : 1, q.soldiers.length)) * (this.morale && q.morale < 40 ? 1.4 : 1) * (q.hero ? 1.3 : 1);
+      const open = (side) => (q.hero && side !== "front" ? 1.25 : 1);
       const take = (score, act) => { if (!best || score > best.score) best = { score, act }; };
       if (this.shots.look(r, q) === "ready")
         // who also fights throws rather than strike from the front without a charge: nobody strikes back
-        take((TACTICS[this.side(r, q)] || 1) * (r.creature.shy ? 1.3 : q.answered || this.mix.shotback === "h4" ? 0.8 : 1.15) * weak / this.shots.divisor(r, q), () => this.throws(r, q));
+        take((TACTICS[this.side(r, q)] || 1) * open(this.side(r, q)) * (r.creature.shy ? 1.3 : q.answered || this.mix.shotback === "h4" ? 0.8 : 1.15) * weak / this.shots.divisor(r, q), () => this.throws(r, q));
       // fire: rather where it burns two foes, not where it burns a friend
       const fire = (s) => { const p = r.creature.breath && this.beyond(r, q, s.hex); return !p || p.creature.fireproof ? 1 : p.side === r.side ? 0.5 : 1.7; };
-      const s = this.seats(r, q).map((p) => ({ ...p, all: p.all * fire(p) })).sort((a, b) => b.all - a.all)[0];
+      const s = this.seats(r, q).map((p) => ({ ...p, all: p.all * fire(p) * open(p.side) })).sort((a, b) => b.all - a.all)[0];
       if (s) take(s.all * weak * (q.answered ? 1.3 : 1) * (r.creature.shy ? 0.3 : 1), () => this.attack(r, q, s.hex));
     }
     if (best && best.act()) return;

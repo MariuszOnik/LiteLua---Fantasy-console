@@ -18,9 +18,11 @@ class Shots {
   range(r, from, to) {
     if (this.battle.mix.shooting === "h4") return 1e6;
     const d = (this.map.heightAt(...from) - this.map.heightAt(...to)) / TACTICS.hill;
-    return r.creature.shoot.range * r.look.size * (this.battle.tactics ? 1 + Math.max(-1, Math.min(1, d)) * SHOT.high : 1);
+    return (r.creature.shoot || r.hero.creature.shoot).range * r.look.size * (this.battle.tactics ? 1 + Math.max(-1, Math.min(1, d)) * SHOT.high : 1);
   }
-  loaded(r) { return !!r.creature.shoot && r.soldiers.some((a) => a.shots > 0); }
+  // who shoots: the men, an archer who leads them, or he alone
+  men(r) { return [...(r.creature.shoot ? r.soldiers : []), ...(r.hero && r.hero.creature.shoot ? [r.hero] : [])]; }
+  loaded(r) { return this.men(r).some((a) => a.shots > 0); }
 
   // "ready", "far" or "hill" (in the way), null for who cannot shoot
   look(r, q) {
@@ -54,8 +56,8 @@ class Shots {
 
   // the men of r loose at q, each in his own time
   volley(r, q, dt) {
-    const s = r.creature.shoot;
-    for (const a of r.soldiers) {
+    for (const a of this.men(r)) {
+      const s = (a.creature || r.creature).shoot;
       a.rest -= dt;
       if (a.rest > 0 || !(a.shots > 0) || a.blows === 0 || Regiment.busy(a)) continue;
       const b = q.soldiers[Math.floor(Math.random() * q.soldiers.length)], d = Math.hypot(b.x - a.x, b.z - a.z) || 1;
@@ -63,16 +65,16 @@ class Shots {
       a.shots--; a.salvo--;
       if (a.blows) a.blows--;
       r.play(a, "ranged");
-      a.rest = r.length("ranged") + s.reload * (0.7 + Math.random() * 0.6);
+      a.rest = r.length("ranged", a.unit) + s.reload * (0.7 + Math.random() * 0.6);
       this.battle.events.push({ kind: "ranged", r, a });
     }
   }
 
   // on the frame the string goes
   loose(a) {
-    if (a.anim !== "ranged" || a.loosed !== false || a.since < a.r.hitTime("ranged")) return;
+    if (a.anim !== "ranged" || a.loosed !== false || a.since < a.r.hitTime("ranged", a.unit)) return;
     a.loosed = true;
-    const b = a.mark, s = a.r.creature.shoot;
+    const b = a.mark, s = (a.creature || a.r.creature).shoot;
     const off = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2;
     const d = Math.hypot(b.x - a.x, b.z - a.z), time = d / s.speed, miss = d * SHOT.scatter, led = Math.min(time, 1.5);
     const to = [b.x + b.vx * led + off() * miss, b.z + b.vz * led + off() * miss];
@@ -90,8 +92,9 @@ class Shots {
         return false;
       }
       let hit = null, best = SHOT.wide * m.r.look.size;
-      for (const b of all) if (b.hp > 0 && b !== m.a) { const d = Math.hypot(b.x - x, b.z - z); if (d < best) { best = d; hit = b; } }
-      if (hit) this.battle.hurt(hit, m.r, [m.x, m.z], m.r.creature.shoot.dmg, true); else this.rest(m, x, z);
+      for (const b of all) if (b.hp > 0 && b !== m.a && !b.hero) { const d = Math.hypot(b.x - x, b.z - z); if (d < best) { best = d; hit = b; } }
+      const who = m.a.creature || m.r.creature;
+      if (hit) this.battle.hurt(hit, m.r, [m.x, m.z], who.shoot.dmg, true, 1, who); else this.rest(m, x, z);
       return false;
     });
   }
