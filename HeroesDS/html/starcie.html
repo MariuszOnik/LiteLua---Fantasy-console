@@ -722,6 +722,7 @@ function deedWords(d) {
   if (d.what === "defend") return `${called(d.r)} bronią się`;
   if (d.what === "flee") return `${called(d.r)} uciekają!`;
   if (d.what === "left") return `${called(d.r)} uciekli z pola`;
+  if (d.what === "strike" && d.lost && !d.side) return `${called(d.r)} podchodzą, cel: ${called(d.q)}`;
   const out = [];
   if (how(d)) out.push(how(d));
   if (d.lost) { out.push(`zabici: ${d.lost[1]}`); if (d.back) out.push(`${d.what === "shoot" ? "odpowiedź" : "odwet"}: ${d.lost[0]}`); }
