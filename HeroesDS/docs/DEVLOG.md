@@ -9,6 +9,8 @@ Nowy wpis na górze.
 - Odczytane pliki *Cossacks: Back to War* (archiwum, sprajty, opisy animacji): 6 jednostek w 4 mundurach
   i dźwięki. Opis formatów sprawdzony z fanowskim repozytorium bez licencji: wzięte same fakty, żadnego kodu.
 - `html/kozacy.html`: pułki w liniach po trzy szeregi chodzą po heksach, obracają się i strzelają salwą; bez zasad.
+- `docs/COSSACKS.md`: spis tego, co jest w plikach gry (100 drzew, 148 tekstur ziemi, budynki nacji), i plan dalej;
+  `tools/cossacks_sheet.py` do przeglądania.
 - Nie ma tętentu koni: nagrania kopyt w grze trwają ułamek sekundy.
 
 ## 2026-12-15 — Piaskownica z jednostkami z gry

@@ -1,0 +1,69 @@
+# Kozacy (Cossacks: Back to War) — co odczytaliśmy i jak tego używać
+
+Notka dla nowego czatu (2026-12-15). Gra Mańka: `C:/gog/Cossacks - Back To War` (GOG). **Nic z gry nie trafia
+na GitHuba** (sprajty, dźwięki, wyciągnięte teksty); wynik eksportu leży w `html/data/`, które git pomija.
+
+## Cel nowego czatu
+Maniek (15.12), po obejrzeniu pułków na heksach („wygląda obłędnie fajnie”): **wrócić do dopracowania mapy
+z Kozaków w warstwie z państwami**, czyli mapy strategicznej (prowincje, państwa, armie). Pomysły, które padły:
+1. pułki z Kozaków w prawdziwej bitwie: flanka, tył, kierunek ataku, szarża, morale;
+2. oba tryby: heksy oraz ruch swobodny z zasięgiem (bez heksów);
+3. drzewa z Kozaków, bo są w skali do żołnierzy.
+
+Od czego zacząć na mapie, ustalić z Mańkiem. Najpierw mały prototyp do oceny; wygląd ocenia on.
+
+## Co już działa
+- `html/kozacy.html` — próba: 6 pułków na heksach, marsz, obrót, salwa z dymem, cios, werbel. Bez zasad.
+- `tools/make_web_cossacks.py "<gra>" [regex]` — 6 jednostek × 4 mundury i dźwięki → `html/data/units/koz_*`.
+  Nowa jednostka: wpis w `UNITS` (plik `.MD` i animacje), mundur: wpis w `COLOURS`.
+- `tools/cossacks_sheet.py "<gra>" list|sheet|get` — spis archiwum, obrazki `.GP` na jednym arkuszu, plik bez zmian.
+  Wynik zapisywać poza repo.
+- `html/army.js`: `loadUnit` rozumie `scale` (sprajt 2× mniejszy niż w Heroes IV) i `round` (16 kierunków:
+  9 narysowanych, reszta w lustrze; `roundWay`). Uruchamiać pythona z `-X utf8`.
+
+## Mapa strategiczna: co jest u nas
+- `html/index.html`, `game.lua`, `world/world.lua` (przez fengari): prowincje, państwa, tury, dyplomacja, komputer;
+  `?rzut=3d` perspektywa, `?data=seed123` inny świat. Mapę robi `tools/make_m3.py`. Opis w `PLAN.md`.
+- Nie ma jeszcze połączenia z bitwami w przeglądarce (armia z mapy → `starcie.html` → straty na mapę).
+
+## Co jest w grze
+`ALL.GSC`: 5251 plików. Sprawdzone wzrokiem, chyba że napisano inaczej.
+
+| Co | Gdzie | Uwagi |
+|---|---|---|
+| Jednostki | `*.MD` (opis, animacje) + `*.GP` (obrazki) | 355 opisów, też budynki, działa i statki |
+| **Drzewa i zarośla** | `TREES.GP`, `TREELIST.LST` | 100 obrazków z cieniem: brzozy, dęby, sosny, świerki, suche, krzaki, pnie, palmy, trzciny |
+| Kamienie, złoża | `STONES.GP`, `STONLIST.LST` | 16 kamieni, 3 złoża |
+| **Tekstury ziemi** | `TILES3.BMP` | 256 × 2368, kafle 64 × 64, 148 sztuk: trawy, piach, skała, bruk, śnieg, woda |
+| **Budynki nacji** | `<NACJA>_BLD.BMP` | obrazki budynków jeden pod drugim, 239 × 3060; obejrzana tylko Ukraina: ratusz, chata, młyn, kopalnie, cerkiew, koszary, brama. Mają ciemne tło i ramkę. Mogą być miastami na mapie państw |
+| Budynki w grze | `.GP` wskazane w `.MD` | nieobejrzane; na mapę lepsze niż `_BLD`, bo powinny być bez tła |
+| Nacje | `<NACJA>.NDS`, `NATIONS.LST` | tekst: jednostki i budynki nacji, koszty, ulepszenia (nazwy po rosyjsku łacinką) |
+| Dym i ogień | `SMOKE1_1.GP`…, `DFIRE1_1.GP`, `OGON.GP` | obejrzany `SMOKE1_1`: 20 z 21 klatek, pierwsza ma nieznany rodzaj 63 |
+| Kawałki terenu | `TERRAIN/PIECES/*.SMP, .LNK, .LST, .TERR` | generator map; **format nieodczytany** |
+| Mapy | `*.m3d` w folderze gry | zaczynają się od `3DMP`; **format nieodczytany** |
+| Podglądy map | `MAPS2/*.BMP` | 101 obrazków, 292 × 192 |
+
+**Skala** (piksele gry): piechur ok. 50, jeździec z koniem ok. 60, drzewo 75–125, więc drzewo ma 1,5–2,5 człowieka.
+Sprajty pułków rysujemy ×2 × wielkość; drzewa muszą dostać ten sam mnożnik. Drzewa z Heroes IV mają inną skalę.
+
+## Formaty
+Pełny opis GSC i GP w nagłówku `tools/make_web_cossacks.py`. Na co uważać:
+- **GSC**: nazwy i offsety jawne (offset zanegowany), dane części plików zaszyfrowane prostym XOR-em z kluczem z nagłówka.
+- **GP**: obrazek = łańcuch kawałków; `next` liczy się od **pierwszego** kawałka, koniec to −1; tablica offsetów od bajtu 14.
+  Rodzaj 1 = barwy mundurów (4 odcienie), 5 = cień, 2–4 = miękkie brzegi. Paleta: `AGEW_1.PAL`.
+- **MD**: tekst; animacje to pary (plik, klatka), po 9 kierunków: 0 = twarzą do widza, 4 = w lewo, 8 = tyłem.
+  Marsz to `#MOTION_L` + `#MOTION_R`, strzał `#PATTACK1` (unosi broń), `#ATTACK1`, `#UATTACK1` (opuszcza).
+- Dźwięki: werbel `Baraban`, strzały `Mushket1–5`, piki, szable, rozkaz `OffComanda1`. Kopyta (`Kopyta1/2`) trwają
+  ułamek sekundy: nie nadają się na tętent.
+
+**Licencja:** format GP sprawdzony z opisem w fanowskim repozytorium `MisterCoderman/cossacks-1.52-platform`, które nie ma
+licencji. Wzięte same fakty o formacie; kodu stamtąd **nie kopiować**.
+
+## Flanki i ruch bez heksów: silnik już to ma
+`html/battle.js` (`TACTICS`, `MORALE`), `hexbattle.js` i `turns.js` liczą flankę ×1,5, tyły ×2, szarżę ×1,6, piki od przodu,
+wysokość, las, zasadzkę i morale. Tryby `starcie.html?tryb=heksy|tury|zywo`: heksy, tury z zasięgiem ruchu bez siatki, na żywo
+z pauzą. Żeby wpuścić tam Kozaków, trzeba:
+1. dodać im liczby (`html/creatures.js`, piaskownica) i sprajt `koz_*`;
+2. przenieść z `kozacy.html` klasę `Company` (oficer i dobosz w pierwszym szeregu), dym i dźwięki;
+3. dać muszkietom własne zasady (salwa całego pułku, długie przeładowanie, prosty tor zamiast łuku strzały);
+4. sprawdzić liczbę ludzi w pułku i szerokość heksa: linia po trzy szeregi jest szersza niż nasze pułki.

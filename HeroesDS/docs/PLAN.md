@@ -35,8 +35,8 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   pikinierzy (z oficerem i doboszem w pierwszym szeregu) i huzarzy; marsz po heksach, obrót, salwa z dymem,
   cios, werbel. Grafika i dźwięki z *Cossacks: Back to War* tylko lokalnie:
   `python -X utf8 tools/make_web_cossacks.py "C:/gog/Cossacks - Back To War"` (formaty GSC/GP/MD opisane
-  w nagłówku skryptu). Jednostki mają 16 kierunków (`round` w `actor.json`, `roundWay` w `army.js`).
-  Do decyzji Mańka: czy wchodzą do bitwy z zasadami.
+  w nagłówku skryptu). **Notka na następny czat (mapa państw, drzewa, teren, budynki nacji): `docs/COSSACKS.md`.** Jednostki mają 16 kierunków (`round` w `actor.json`, `roundWay` w `army.js`).
+  Maniek: wygląda świetnie; chce flanek i kierunku ataku, heksów i ruchu swobodnego, drzew z Kozaków.
 - **Prototyp pułku (`html/pulk.html`, logika `html/regiment.js`)**: 30 pikinierów jak w Total
   War, ruch swobodny bez siatki, kolizje = boxy zamkniętych pól; równy krok / lekko
   przesunięte, liczba, szereg, wielkość, tempo, pauza z rozkazami (spacja).
