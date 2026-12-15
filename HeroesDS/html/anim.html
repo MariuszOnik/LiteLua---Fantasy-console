@@ -20,7 +20,7 @@
   <button id="duel2">Lewy strzela</button>
   <button id="kill">Śmiertelny cios</button>
   <button id="walk">Lewy podchodzi</button>
-  <label>prędkość animacji <input type="range" id="speed" min="40" max="300" step="10" value="100"> <b id="speedv">100</b></label>
+  <label>prędkość animacji <input type="range" id="speed" min="40" max="300" step="10" value="150"> <b id="speedv">150</b></label>
   <label><input type="checkbox" id="seam" checked> płynna pętla</label>
   <label><input type="checkbox" id="slow"> 4× wolniej</label>
 </div>
@@ -34,10 +34,9 @@
 // struck stack then flinches (its own sound) or dies.
 const UNITS = ["bandit", "berserker", "centaur", "cerberus", "crossbowman", "dwarf", "elf", "gold golem",
   "halfling", "imp", "minotaur", "nomad", "orc", "peasant", "pikeman", "skeleton", "sprite", "squire", "wolf"];
-// the game's "Animation Speed" option (the slider). The game starts at 150, but its sounds
-// were made with the animations at 100 (a frame = 1 / fps s): there the step sounds last
-// exactly one walk loop and a blow's loudest moment falls on its hit frame; at 150 the
-// pictures run ahead. 100 is ours.
+// the game's "Animation Speed" option (the slider), 150 by default as in heroes4.exe (0xa7564c).
+// As in the game the walk sound loops on its own (startLoop) and is not tied to the frames;
+// the sounds were recorded for 100 (a frame = 1 / fps s), so at 150 the pictures run ahead.
 const SPEED = () => +document.getElementById("speed").value;
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 const log = (t) => { const l = document.getElementById("log"); l.textContent = (t + "\n" + l.textContent).slice(0, 2000); };

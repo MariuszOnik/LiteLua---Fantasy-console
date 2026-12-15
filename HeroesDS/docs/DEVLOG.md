@@ -49,7 +49,8 @@ Nowy wpis na górze.
   **Dźwięki gry są zrobione pod prędkość 100, nie 150**: nagranie kroków trwa dokładnie
   jedną pętlę chodu przy 1/fps na klatkę (u większości 1,50× pętli przy 150), a najgłośniejszy
   moment ciosu wypada na klatce trafienia przy 100 (krasnolud 0,30/0,32 s, ork 0,67/0,70 s).
-  Domyślnie 100.
+  Zostajemy jednak przy silniku 1:1: prędkość 150 (jak heroes4.exe, 0xa7564c), dźwięk chodu
+  w pętli niezależnej od klatek (startLoop) — tak samo „rozjeżdża się” w oryginale.
 
 ## 2026-11-03 — Glyph test: bitwa C4 bez sprajtów (HTML/JS)
 
