@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>HeroesDS — animacje i dźwięki jednostek</title>
+<style>
+  html, body { margin: 0; background: #2b2116; color: #ead9b0; font: 14px Georgia, serif; }
+  #bar { padding: 8px 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: #3a2c1c; }
+  select, button { font: 13px Georgia, serif; background: #c9ab74; border: 1px solid #6b4a26; border-radius: 3px; padding: 3px 8px; color: #2a1a0c; }
+  canvas { display: block; margin: 0 auto; background: #6d7a4a; }
+  #log { padding: 6px 12px; font-size: 12px; color: #c8b090; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="bar">
+  Lewy <select id="a"></select> Prawy <select id="b"></select>
+  Stan <select id="state"></select>
+  <button id="play">Zagraj stan obu</button>
+  <button id="duel">Pojedynek: lewy bije</button>
+  <button id="duel2">Lewy strzela</button>
+  <button id="kill">Śmiertelny cios</button>
+  <button id="walk">Lewy podchodzi</button>
+  <label><input type="checkbox" id="slow"> 4× wolniej</label>
+</div>
+<canvas id="c" width="900" height="420"></canvas>
+<div id="log"></div>
+<script>
+"use strict";
+// Heroes IV combat creatures in the browser: the frames and sounds of tools/make_web_units.py,
+// timed as homm4-mac's CombatPlayback (ref/homm4-mac): a frame lasts 100 / (fps x 150) s, a
+// state's sound starts with it, a blow lands on its hit frame (max(1, min(hit, n - 1))), the
+// struck stack then flinches (its own sound) or dies.
+const UNITS = ["bandit", "berserker", "centaur", "cerberus", "crossbowman", "dwarf", "elf", "gold golem",
+  "halfling", "imp", "minotaur", "nomad", "orc", "peasant", "pikeman", "skeleton", "sprite", "squire", "wolf"];
+const SPEED = 150;
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const log = (t) => { const l = document.getElementById("log"); l.textContent = (t + "\n" + l.textContent).slice(0, 2000); };
+const audio = new (window.AudioContext || window.webkitAudioContext)();
+const cache = {};
+
+async function loadUnit(key) {
+  if (cache[key]) return cache[key];
+  const dir = `data/units/${key.replace(/ /g, "_")}/`;
+  const meta = await (await fetch(dir + "actor.json")).json();
+  const u = { key, meta, img: {}, snd: {} };
+  await Promise.all(Object.keys(meta.states).map(async (s) => {
+    const im = new Image();
+    await new Promise((ok, bad) => { im.onload = ok; im.onerror = () => bad(new Error(dir + s + ".png")); im.src = dir + s + ".png"; });
+    u.img[s] = im;
+    const so = meta.states[s].sound;
+    if (so && !u.snd[so]) {          // sounds come in the background: pictures do not wait
+      u.snd[so] = "loading";
+      fetch(dir + so + ".wav").then((r) => r.arrayBuffer()).then((b) => audio.decodeAudioData(b))
+        .then((d) => { u.snd[so] = d; }, (e) => log(`${key}: dźwięk ${so}: ${e}`));
+    }
+  }));
+  return (cache[key] = u);
+}
+
+function playSound(u, state, loop) {
+  const st = u.meta.states[state], b = st && st.sound && u.snd[st.sound];
+  if (!b || b === "loading") return null;
+  const src = audio.createBufferSource();
+  src.buffer = b; src.loop = !!loop;
+  src.playbackRate.value = slow() ? 0.5 : 1;
+  src.connect(audio.destination); src.start();
+  return src;
+}
+
+const slow = () => document.getElementById("slow").checked;
+const period = (u, s) => 100 / (u.meta.states[s].fps * SPEED) * (slow() ? 4 : 1);   // seconds a frame
+const frames = (u, s, d) => u.meta.states[s].dirs[d].frames.length;
+
+// a stack on the field: where it stands, its facing, what it plays (a one-off state, then wait)
+const stacks = [
+  { x: 300, y: 300, dir: "e", unit: null, state: "wait", t0: 0, loop: true, gone: false },
+  { x: 600, y: 300, dir: "w", unit: null, state: "wait", t0: 0, loop: true, gone: false },
+];
+function play(s, state, opts = {}) {
+  const u = s.unit;
+  if (!u.meta.states[state]) { log(`${u.key}: brak stanu ${state}`); return 0; }
+  s.state = state; s.t0 = performance.now() / 1000; s.loop = !!opts.loop; s.after = opts.after || "wait";
+  if (opts.sound !== false) s.src = playSound(u, state, opts.loop);
+  const n = frames(u, state, s.dir);
+  return n * period(u, state);
+}
+function hitTime(u, state, dir) {
+  const n = frames(u, state, dir), hit = u.meta.states[state].hit || 0;
+  return Math.max(1, Math.min(hit, n - 1)) * period(u, state);
+}
+
+function drawStack(s, now) {
+  const u = s.unit;
+  if (!u) return;
+  const st = u.meta.states[s.state], d = st.dirs[s.dir];
+  const n = d.frames.length;
+  let f = Math.floor((now - s.t0) / period(u, s.state));
+  if (f >= n) {
+    if (s.loop) f %= n;
+    else if (s.after === "dead") f = n - 1;
+    else { s.state = "wait"; s.t0 = now; s.loop = true; f = 0; return drawStack(s, now); }
+  }
+  const img = u.img[s.state];
+  const put = (r, alpha) => {
+    if (r < 0) return;
+    const [x, y, w, h, ox, oy] = st.rects[r];
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(img, x, y, w, h, s.x + ox, s.y + oy, w, h);
+    ctx.globalAlpha = 1;
+  };
+  put(d.shadows[Math.min(f, d.shadows.length - 1)] ?? -1, 1);
+  put(d.frames[f], 1);
+}
+
+function frame() {
+  const now = performance.now() / 1000;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = "#5f6c3e";
+  for (let i = 0; i < 14; i++) { ctx.beginPath(); ctx.ellipse(450, 300, 420 - i * 8, 60 - i * 3, 0, 0, 7); ctx.globalAlpha = 0.03; ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const s of [...stacks].sort((a, b) => a.y - b.y)) drawStack(s, now);
+  if (walking) walking(now);
+  requestAnimationFrame(frame);
+}
+
+async function pick() {
+  const [a, b] = await Promise.all([loadUnit(sel("a").value), loadUnit(sel("b").value)]);
+  stacks[0].unit = a; stacks[1].unit = b;
+  stacks[0].x = 300; stacks[1].x = 600;
+  for (const s of stacks) { s.state = "wait"; s.loop = true; s.t0 = performance.now() / 1000; }
+  const states = Object.keys(a.meta.states);
+  sel("state").innerHTML = states.map((s) => `<option>${s}</option>`).join("");
+  log(`${a.key}: ${states.map((s) => `${s} ${a.meta.states[s].fps} fps${a.meta.states[s].hit ? " hit " + a.meta.states[s].hit : ""}${a.meta.states[s].sound ? " ♪" : ""}`).join(", ")}`);
+}
+const sel = (id) => document.getElementById(id);
+
+// a blow: the attacker swings (its sound); on its hit frame the target flinches or dies
+function strike(kind, lethal) {
+  const [a, b] = stacks;
+  if (!a.unit.meta.states[kind]) { log(`${a.unit.key} nie ma stanu ${kind}`); return; }
+  play(a, kind);
+  const t = hitTime(a.unit, kind, a.dir);
+  log(`${a.unit.key} ${kind}: trafienie po ${(t * 1000).toFixed(0)} ms (klatka ${a.unit.meta.states[kind].hit})`);
+  setTimeout(() => {
+    if (lethal) play(b, "die", { after: "dead" });
+    else play(b, "flinch");
+  }, t * 1000);
+}
+
+// the left stack walks to its foe: prewalk, walk (its sound looping), postwalk
+let walking = null;
+function walkUp() {
+  const a = stacks[0], u = a.unit, target = stacks[1].x - 110;
+  if (a.x >= target) { a.x = 300; return; }
+  const pre = u.meta.states.prewalk ? play(a, "prewalk", { sound: false }) : 0;
+  setTimeout(() => {
+    play(a, "walk", { loop: true });
+    const speed = 90 / (slow() ? 4 : 1);   // px a second
+    let last = performance.now() / 1000;
+    walking = (now) => {
+      a.x += (now - last) * speed; last = now;
+      if (a.x >= target) {
+        a.x = target; walking = null;
+        if (a.src) a.src.stop();
+        if (u.meta.states.postwalk) play(a, "postwalk", { sound: false });
+      }
+    };
+  }, pre * 1000);
+}
+
+sel("a").innerHTML = sel("b").innerHTML = UNITS.map((u) => `<option>${u}</option>`).join("");
+sel("a").value = "halfling"; sel("b").value = "orc";
+sel("a").onchange = sel("b").onchange = pick;
+sel("play").onclick = () => { audio.resume(); for (const s of stacks) play(s, sel("state").value); };
+sel("duel").onclick = () => { audio.resume(); strike("melee", false); };
+sel("duel2").onclick = () => { audio.resume(); strike("ranged", false); };
+sel("kill").onclick = () => { audio.resume(); strike("melee", true); };
+sel("walk").onclick = () => { audio.resume(); walkUp(); };
+pick().then(() => requestAnimationFrame(frame)).catch((e) => log("Błąd: " + (e.stack || e)));
+</script>
+</body>
+</html>

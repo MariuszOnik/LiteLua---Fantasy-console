@@ -34,6 +34,14 @@ Nowy wpis na górze.
   obrót, N: północ, kółko: zoom do kursora, przeciąganie trzyma punkt mapy pod kursorem.
   Nazwy, tarcze bohaterów (na drzewcach) i trasy AI rzutowane na warstwę 2D; klik i marsz
   przez promień do płaszczyzny. `?rzut=3d` — start w perspektywie.
+- **Jednostki z gry w przeglądarce**: `tools/make_web_units.py` (GOG Data -> `html/data/units/`,
+  poza gitem): każdy stan (`wait`, `fidget`, `pre/walk/postwalk`, `melee` (+`_up`, `_down`),
+  `ranged`, `flinch`, `die`) w 6 kierunkach heksów, pełna alfa, cienie, atlas PNG +
+  `actor.json` (fps, klatka trafienia), dźwięki `sound.<aktor>.<stan>.h4d` -> WAV (15 B
+  nagłówka: bity, kanały, 22050 Hz, rozmiar; dalej PCM). 19 jednostek armii, 104 MB.
+  `html/anim.html`: test — stany z dźwiękiem, pojedynek (cios na klatce trafienia, potem
+  wzdrygnięcie albo śmierć), podejście z zapętlonym krokiem. Czasy jak w homm4-mac
+  (`CombatPlayback`/`CombatScreen`): klatka = 100 / (fps × 150) s.
 
 ## 2026-11-03 — Glyph test: bitwa C4 bez sprajtów (HTML/JS)
 
