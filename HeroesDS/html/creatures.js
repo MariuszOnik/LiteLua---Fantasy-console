@@ -6,7 +6,7 @@ const START_COUNT = [0, 30, 20, 8, 3];            // men in a regiment by the cr
 const ICON = (key) => `data/icons/${key.replace(/ /g, "_")}.png`;
 // the game's little pictures: abilities, numbers (by the key in FIELDS), morale
 const ABILITY_ICON = (key) => `data/icons/ability/${key}.png`;
-const SPELL_ICON = (key) => `data/icons/spell/${key}.png`;
+const SPELL_ICON = (key) => `data/icons/spell/${key.replace(/ /g, "_")}.png`;
 const STAT_ICON = { hp: "hit_points", dmg0: "damage", dmg1: "damage", attack: "melee_attack", defense: "melee_defense", go: "combat_movement", speed: "speed", shots: "shots", far: "ranged_attack", morale: "", luck: "" };
 const statIcon = (key) => (STAT_ICON[key] ? `data/icons/stat/${STAT_ICON[key]}.png` : `data/icons/${key}/0.png`);
 // of 0..100: the game's -10..10
@@ -30,6 +30,12 @@ const ABILITY_WORKS = {
   undead: "nie zna strachu, nie ucieka", mechanical: "nie zna strachu, nie ucieka", elemental: "nie zna strachu, nie ucieka",
   stealth: "kończąc turę w lesie, znika; bije z zasadzki (na heksach)",
   unlimited_shots: "nie kończą się pociski",
+  // after a blow and by spells, on hexes (spells.js)
+  poison: "jego ciosy zatruwają: ofiara traci życie co turę (na heksach)", vampire: "jego ciosy leczą go i wskrzeszają poległych: połowa obrażeń (na heksach)", fire_shield: "kto go uderzy, sam się parzy (na heksach)",
+  weakness: "jego ciosy osłabiają atak ofiary (na heksach)", aging: "jego ciosy postarzają ofiarę (na heksach)", curse: "jego ciosy rzucają Klątwę: najmniejsze obrażenia (na heksach)", stunning: "jego ciosy mogą ogłuszyć na turę (na heksach)",
+  blinding: "jego ciosy mogą oślepić: 30% szans (na heksach)", freeze: "jego ciosy mogą zamrozić na 2 tury (na heksach)", lightning: "jego cios ściąga jeszcze błyskawicę (na heksach)", regeneration: "co turę leczy wszystkie rany (na heksach)",
+  rebirth: "raz w bitwie wstaje z popiołów, gdy padnie cały pułk (na heksach)", magic_mirror: "połowa wrogiego czaru wraca do rzucającego (na heksach)", mind_immunity: "czary na umysł nic mu nie robią", spell_vulnerability: "żadna osłona nie chroni go przed czarami",
+  resurrection: "czar Wskrzeszenie (na heksach)", summons_demons: "czar: przywołuje demony lodu (na heksach)", terror: "czar Groza: wróg traci tury (na heksach)", bloodlust: "czar Żądza Krwi (na heksach)", fortune: "czar Szczęście (na heksach)", mirth: "czar podnoszący morale (na heksach)",
   breath_attack: "ogień ogarnia kilku żołnierzy naraz i pułk na heksie za celem — także swój", arc_breath_attack: "ogień ogarnia kilku żołnierzy naraz i pułk na heksie za celem — także swój",
   fire_resistance: "od zionięcia połowa obrażeń, a stojąc za celem — żadne",
 };
@@ -53,6 +59,18 @@ function gameNumbers(c) {
   };
 }
 
+// a hero's numbers that can be changed, by what he is: [key, label, min, max]
+const HERO_FIELDS = [["hp", "życie", 1, 999], ["dmg0", "obrażenia od", 0, 500], ["dmg1", "obrażenia do", 0, 500], ["attack", "atak", 1, 99], ["defense", "obrona", 1, 99],
+  ["shots", "strzały", 0, 100], ["range", "zasięg (heksy)", 1, 20], ["mana", "punkty czarów", 0, 500], ["magic", "siła czarów, %", 10, 1000]];
+// those he has by his level: { hp, ... }, only what his kind uses
+function heroUsual(h) {
+  const n = heroNumbers(h.kind, h.level), dmg = (n.shoot || n).dmg, out = { hp: n.hp, attack: n.attack, defense: n.defense };
+  if (h.kind !== "mage") { out.dmg0 = dmg[0]; out.dmg1 = dmg[1]; }
+  if (n.shoot) { out.shots = n.shoot.shots; out.range = HERO.range; }
+  if (h.kind === "mage") { out.mana = heroMana("mage", h.level); out.magic = 100 + 20 * magicSkill(h.level); }
+  return out;
+}
+
 // a creature for Battle.add: n = the numbers, perhaps changed
 const MISSILE_LOOK = { arrow: "bolt", heavy_bolt: "bolt", spear: "bolt", thorn: "bolt", axe: "axe", boulder: "#5a5048", pebble: "#6a6058", spittle: "#70c030",
   fire_bolt: "#ff8020", magic: "#80b0ff", beam: "#e070ff", lightning: "#c0e0ff" };
@@ -61,7 +79,7 @@ const inHexes = (cells, size = HEXES.cells) => (cells > 0 ? Math.max(1, Math.rou
 function battleCreature(key, c, n) {
   const abilities = new Set(c.abilities), has = (a) => abilities.has(a), dmg = [n.dmg0, Math.max(n.dmg0, n.dmg1)];
   if (!n.breath) { abilities.delete("breath_attack"); abilities.delete("arc_breath_attack"); } else if (!has("arc_breath_attack")) abilities.add("breath_attack");
-  const out = { key, abilities, level: c.level, alignment: c.alignment, dice: dmg, spirit: n.morale, luck: n.luck, mana: n.mana, power: n.power, resist: c.magic_resistance || 0, one: c.name, many: capital(c.plural), hp: n.hp, dmg: n.shy && n.shots ? dmg.map((v) => v / 2) : dmg, attack: n.attack, defense: n.defense,
+  const out = { key, abilities, level: c.level, alignment: c.alignment, dice: dmg, spirit: n.morale, luck: n.luck, mana: n.mana, power: n.power, resist: c.magic_resistance || 0, xp: c.xp, spells: n.spells, one: c.name, many: capital(c.plural), hp: n.hp, dmg: n.shy && n.shots ? dmg.map((v) => v / 2) : dmg, attack: n.attack, defense: n.defense,
     reach: 80, move: Math.min(12, inHexes(n.go)), speed: n.speed, hexes: inHexes(n.far), fly: n.fly, brace: n.brace, fearless: n.fearless, noAnswer: n.noAnswer, shy: n.shy && n.shots > 0,
     twice: n.twice, breath: n.breath, sneaks: n.sneaks, fireproof: has("fire_resistance"), shootsTwice: has("shoots_twice"), always: has("unlimited_retaliation"), charging: has("charging"), short: c.short, long: c.long };
   if (n.shots > 0 && n.far > 0) out.shoot = { range: n.far / 7 * 5.7, dmg, shots: has("unlimited_shots") ? Infinity : n.shots, salvo: n.shy ? Infinity : 2,
@@ -85,7 +103,7 @@ const ruleName = (r) => r[1] + (r[0] === MORALE ? "Morale" : "");
 const ruleValue = (box, r) => box.rules[ruleName(r)] ?? r.usual;
 function setRules(values) { for (const r of RULES) r[0][r[1]] = (values && values[ruleName(r)]) ?? r.usual; }
 
-// ---- the sandbox's armies: { armies: [[{ key, numbers, hero }, ...] x 2], rules }; hero: none or
+// ---- the sandbox's armies: { armies: [[{ key, numbers, hero }, ...] x 2], rules, spells (changed: { key: { cost, ... } }) }; hero: none or
 // one of data/heroes.json with a level (heroes.js)
 const SANDBOX = "heroesds.piaskownica";
 // saved before the size of a hex was a number
@@ -99,19 +117,21 @@ function loadSandbox(creatures) {
   try { s = JSON.parse(localStorage.getItem(SANDBOX)); } catch { /* as if there were none */ }
   const regiment = (key) => ({ key, numbers: gameNumbers(creatures[key]) });
   if (!s || !Array.isArray(s.armies) || s.armies.length !== 2) s = { armies: [["pikeman", "pikeman", "crossbowman"].map(regiment), ["orc", "orc", "orc"].map(regiment)], rules: {} };
-  s.rules = s.rules || {}; oldMove(s); s.options = mixOf(s.options); s.mix = s.mix || "";
+  s.rules = s.rules || {}; s.spells = s.spells || {}; oldMove(s); s.options = mixOf(s.options); s.mix = s.mix || "";
   for (const army of s.armies) for (const r of army) if (creatures[r.key]) r.numbers = { ...gameNumbers(creatures[r.key]), ...r.numbers };
   for (const army of s.armies) army.filter((r) => r.hero).slice(1).forEach((r) => delete r.hero);       // one in an army
   s.armies = s.armies.map((army) => army.filter((r) => creatures[r.key]).slice(0, 4));
   return s;
 }
-// mixes of rules saved under a name: { name: { options, rules } }
+// mixes of rules saved under a name: { name: { options, rules, spells } }
 const SAVED_MIXES = "heroesds.zasady";
 function savedMixes() { try { const all = JSON.parse(localStorage.getItem(SAVED_MIXES)) || {}; Object.values(all).forEach(oldMove); return all; } catch { return {}; } }
 const allMixes = () => ({ ...savedMixes(), ...MIXES });
+// changed spells as a text, to compare
+const spellKey = (all) => Object.keys(all || {}).sort().map((k) => k + SPELL_FIELDS.map(([f]) => all[k][f] ?? "")).join("|");
 // the name of the set that says the same as the box, "" when none does
 function mixName(box) {
-  const same = (m) => OPTIONS.every(([k]) => mixOf(m.options)[k] === box.options[k]) && RULES.every((r) => (m.rules[ruleName(r)] ?? r.usual) === ruleValue(box, r));
+  const same = (m) => OPTIONS.every(([k]) => mixOf(m.options)[k] === box.options[k]) && RULES.every((r) => (m.rules[ruleName(r)] ?? r.usual) === ruleValue(box, r)) && spellKey(m.spells) === spellKey(box.spells);
   const all = allMixes();
   return all[box.mix] && same(all[box.mix]) ? box.mix : Object.keys(all).find((n) => same(all[n])) || "";
 }

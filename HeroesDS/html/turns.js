@@ -78,7 +78,7 @@ class TurnBattle extends Battle {
       for (let i = 0; i < Math.max(sides[0].length, sides[1].length); i++) for (const s of sides) if (s[i]) this.queue.push(s[i]);
       // the quicker first, when it is known how quick they are
       this.queue.sort((a, b) => (b.creature.speed || 0) - (a.creature.speed || 0));
-      for (const r of this.queue) { r.answered = false; r.later = false; r.roll = Math.floor(Math.random() * 10); r.mood = null; }
+      for (const r of this.queue) { r.answered = !!this.numb(r); r.later = false; r.roll = Math.floor(Math.random() * 10); r.mood = null; }
       if (this.ordered()) this.line();
     }
     const r = (this.current = this.ordered() ? this.upNext() : this.queue.shift());
@@ -95,11 +95,14 @@ class TurnBattle extends Battle {
     this.phase = "order"; this.pause = 0.5;
   }
 
+  numb() { return false; }                        // by a spell, on hexes
+
   // ---- Heroes IV's morale: who comes sooner or later (MECHANICS.md 3, 4)
   ordered() { return this.mix.morale === "order" || this.mix.morale === "both"; }
   health(r) { return Math.max(0, r.soldiers.length * r.creature.hp - r.wounds); }
   // -10..10: the company it keeps, less when its side has lost more than the other
   spirit(r) {
+    if (r.creature.mood !== undefined) return r.creature.mood;       // by a spell
     if (able(r.creature, "undead", "mechanical")) return 0;
     const loss = [0, 1].map((side) => {
       const all = this.regiments.filter((q) => q.side === side), start = all.reduce((n, q) => n + q.began * q.creature.hp, 0);
@@ -138,9 +141,9 @@ class TurnBattle extends Battle {
   cover() { return 1; }
   // the damage of a to b from a rolled base. way: { edge, steps } of the attack, when it is only a plan
   reckon(a, b, base, ranged, way = { edge: this.edge(a, b, ranged), steps: a === this.current ? a.steps || 0 : 0 }, who = a.creature) {
-    const d = H4.blow(who, b.creature, base, { ranged, guard: b.guard ? BLOW.guard : 1, cells: this.tactics ? 0 : way.steps * HEXES.cells });
+    const d = H4.blow(who, b.creature, base, { ranged, guard: this.wall(b), cells: this.tactics ? 0 : way.steps * HEXES.cells });
     const left = Math.max(1, Math.floor(d / (ranged ? this.shots.divisor(a, b) : 1)));
-    return Math.max(1, Math.floor(left * way.edge * this.bonus(a, ranged) * (ranged ? this.cover(b) : 1) + 1e-9));
+    return Math.max(1, Math.floor(left * way.edge * this.bonus(a, ranged) * (ranged ? this.cover(b, a) : 1) + 1e-9));
   }
   exchange(r, q, back, ranged) {
     const left = new Map([[r, this.health(r)], [q, this.health(q)]]), owed = new Map([[r, []], [q, []]]);
@@ -153,7 +156,7 @@ class TurnBattle extends Battle {
         const guards = this.strikers(a, men, ranged);
         let d = guards ? this.reckon(a, p, H4.roll(a.creature.dice || a.creature.dmg, guards), ranged) : 0;
         if (p === b && this.heroStrikes(a, ranged)) d += this.reckon(a, p, H4.roll(ranged ? a.hero.creature.shoot.dmg : a.hero.creature.dmg.map(Math.ceil), 1), ranged, undefined, a.hero.creature);
-        return this.mix.luck === "h4" ? this.luck(p, d) : d;
+        return this.luck(p, d);
       };
       let d = blocked ? 0 : one(b);
       if (d && this.bares(a, b)) { const part = Math.floor(d * HERO.hit); d -= part; this.heroDue.push([b, Math.max(1, Math.floor(part * b.creature.defense / b.hero.creature.defense))]); }
@@ -184,12 +187,14 @@ class TurnBattle extends Battle {
   strikers(r, men, ranged) { return ranged && !r.creature.shoot ? 0 : men; }
   heroStrikes(r, ranged) { return !!r.hero && r.hero.hp > 0 && (ranged ? r.hero.shots > 0 : r.hero.kind !== "mage"); }
   luck(p, dmg) {
-    const d = H4.lucky(p.creature.luck || 0, dmg, Math.floor(Math.random() * 10));
+    const luck = p.creature.fate ?? (this.mix.luck === "h4" ? p.creature.luck || 0 : 0);       // fate: by a spell
+    if (!luck) return dmg;
+    const d = H4.lucky(luck, dmg, Math.floor(Math.random() * 10));
     if (d !== dmg) this.events.push({ kind: "tactic", r: p, name: d < dmg ? "lucky" : "unlucky" });
     return d;
   }
   // man by man: the luck of a regiment for one exchange
-  fortunes(...all) { for (const p of all) p.fortune = this.mix.luck === "h4" ? this.luck(p, 600) / 600 : 1; }
+  fortunes(...all) { for (const p of all) p.fortune = this.luck(p, 600) / 600; }
 
   // a man of r has hit b: his part of what is owed, to the regiment behind too (fire)
   deliver(r, b) {
@@ -210,6 +215,7 @@ class TurnBattle extends Battle {
   }
   // the one struck falls first, then those next to him; what does not kill stays as wounds
   wound(b, dmg) {
+    dmg = this.soak(b.r, dmg);
     const q = b.r, hp = q.creature.hp, off = (p) => Math.hypot(p.x - b.x, p.z - b.z);
     q.wounds += dmg;
     while (q.wounds >= hp - 1e-6) {
@@ -241,15 +247,15 @@ class TurnBattle extends Battle {
     const guards = this.strikers(r, men, ranged), lead = this.heroStrikes(r, ranged) ? r.hero.creature : null, whole = this.bares(r, q) ? 1 - HERO.hit : 1;
     if (!this.stacked()) {
       if (!guards) {                              // the hero alone
-        const c = lead, k = c.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1)) * this.bonus(r, ranged) * way.edge * (ranged ? this.cover(q) : 1) / this.shots.divisor(r, q) * whole;
+        const c = lead, k = c.attack / (q.creature.defense * this.wall(q)) * this.bonus(r, ranged) * way.edge * (ranged ? this.cover(q, r) : 1) / this.shots.divisor(r, q) * whole;
         const dmg = c.shoot.dmg.map((v, i) => Math.round(v * k * (i ? 2 : 0))), most = Math.ceil(2 * Math.min(1, dmg[1] / 2 / q.creature.hp));
         return { usual: true, dmg, dead: [0, Math.min(this.living(q), most)] };
       }
       const n = guards, m = q.soldiers.length, c = r.creature, [lo, hi] = ranged ? c.shoot.dmg : c.dmg, rush = way.rush || 1;
       const hits = n * (ranged ? Math.min(1.5, 1.25 - 0.07 * this.shots.hexes(r, q, this.centre(r), this.centre(q))) * Math.min(1, (m / 30) ** 0.35)
         : Math.min(2, 1.1 * (m / n) ** 0.45 * Math.min(1.05, (30 / n) ** 0.2)) * (c.twice ? 1.8 : 1));
-      const k = c.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1)) * H4.passive(c, q.creature, ranged) / (ranged ? this.shots.divisor(r, q) : 1) *
-        this.bonus(r, ranged) * whole * way.edge / rush * (1 + (rush - 1) * 0.7) * (ranged ? this.cover(q) : 1) * (c.breath && q.creature.fireproof ? 0.5 : 1);
+      const k = c.attack / (q.creature.defense * this.wall(q)) * H4.passive(c, q.creature, ranged) / (ranged ? this.shots.divisor(r, q) : 1) *
+        this.bonus(r, ranged) * whole * way.edge / rush * (1 + (rush - 1) * 0.7) * (ranged ? this.cover(q, r) : 1) * (c.breath && q.creature.fireproof ? 0.5 : 1);
       const one = (lo + hi) / 2 * k, hp = q.creature.hp, all = this.living(q) * hp, part = Math.min(1, one / hp);
       const dead = c.breath && !ranged ? hits * one / hp : hits * part * (ranged ? 1 : 0.62 + 0.08 * part ** 4);
       // the hero's two blows go on from man to man; his shots kill one each

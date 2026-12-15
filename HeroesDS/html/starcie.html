@@ -50,7 +50,7 @@
 <div id="error"></div>
 <script>
 // always the files as they are now: the plain server lets the browser keep old ones beside new
-for (const f of ["gl3d.js", "h4map.js", "terrain.js", "regiment.js", "heroes.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js", "spells.js", "creatures.js", "army.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`);
+for (const f of ["gl3d.js", "h4map.js", "terrain.js", "regiment.js", "heroes.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js", "spelltable.js", "spells.js", "spellwords.js", "creatures.js", "army.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`);
 </script>
 <script>
 "use strict";
@@ -59,15 +59,15 @@ const params = new URLSearchParams(location.search);
 const mapName = params.get("mapa") || "test";
 const look = { files: 10, size: 0.5, pace: 1, loose: 1 };     // of all regiments
 const times = (v) => String(Math.round(v * 100) / 100).replace(".", ",");
-const NAMES = ["I", "II", "III", "IV"], COLORS = ["#5b2a8c", "#4d5a2a"], LOOKS = { front: "", get flank() { return `z flanki ×${times(TACTICS.flank)}`; }, get rear() { return `od tyłu ×${times(TACTICS.rear)}`; } };
-const TELL = { charge: "Szarża!", brace: "Na piki!", flank: "Z flanki!", rear: "Od tyłu!", rout: "Uciekają!", rally: "Wracają!", answer: "Odwet!", fire: "W ogniu!", good: "Dobre morale!", bad: "Złe morale!", lucky: "Szczęście!", unlucky: "Pech!", hide: "Ukryci", found: "Wykryci!", ambush: "Zasadzka!", heroHurt: "Bohater ranny!", resisted: "Odporni!" };
+const NAMES = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"], COLORS = ["#5b2a8c", "#4d5a2a"], LOOKS = { front: "", get flank() { return `z flanki ×${times(TACTICS.flank)}`; }, get rear() { return `od tyłu ×${times(TACTICS.rear)}`; } };
+const TELL = { charge: "Szarża!", brace: "Na piki!", flank: "Z flanki!", rear: "Od tyłu!", rout: "Uciekają!", rally: "Wracają!", answer: "Odwet!", fire: "W ogniu!", good: "Dobre morale!", bad: "Złe morale!", lucky: "Szczęście!", unlucky: "Pech!", hide: "Ukryci", found: "Wykryci!", ambush: "Zasadzka!", heroHurt: "Bohater ranny!", resisted: "Odporni!", healed: "Leczą się", poison: "Trucizna!", held: "Tracą turę!", burnt: "Parzy!", drain: "Wysysają życie", mirror: "Odbite!", angel: "Anioł Stróż!", reborn: "Odradza się!" };
 // heroes (heroes.js): what is said of them
 const HERO_SKILL = { fighter: "biją", archer: "strzelają" };
 const WHY = { guard: ["stracił gwardię i ucieka z pola", "straciła gwardię i ucieka z pola"], wounded: ["jest ciężko ranny i ucieka z pola", "jest ciężko ranna i ucieka z pola"], rout: ["ucieka z pola ze swoim pułkiem", "ucieka z pola ze swoim pułkiem"] };
 const gone = (h) => `<b style="color:${COLORS[h.r.side]}">${h.name}</b> ${WHY[h.why][h.female ? 1 : 0]}`;
 function heroWords(r) {
   const h = r.hero, l = battle.leader(r);
-  if (h) return `<img src="${ICON("hero/" + h.id)}" onerror="this.remove()"> <b>${h.name}</b>, ${HERO_KINDS[h.kind]} ${h.level} poz. · życie ${Math.ceil(h.hp)}/${h.full}`;
+  if (h) return `<img src="${ICON("hero/" + h.id)}" onerror="this.remove()"> <b>${h.name}</b>, ${HERO_KINDS[h.kind]} ${h.level} poz. · życie ${Math.ceil(h.hp)}/${h.full}${battle.mage && battle.mage(r) ? ` · punkty czarów ${battle.mana(r)}` : ""}`;
   return l ? `dowodzi nimi ${l.name}: mniej strachu${HERO_SKILL[l.kind] ? `, ${HERO_SKILL[l.kind]} o ${Math.round(HERO.skill * l.level * 100)}% mocniej` : ""}` : "";
 }
 const spiritWords = (r) => { const m = battle.spirit(r); return `<img src="data/icons/morale/${m}.png" onerror="this.remove()"> morale ${m > 0 ? "+" : ""}${m} (kolejność)`; };
@@ -91,7 +91,7 @@ const CURSORS = {
 };
 const WALKS = [0, 1, 2, 3, 4, 5].map((d) => cursor(`<g transform="rotate(${d * 60} 16 16)">${inked("M3 12 H16 V5 L29 16 L16 27 V20 H3 Z", "#8fd060")}</g>`));
 const TURNS = [0, 1, 2, 3, 4, 5].map((d) => cursor(`<g transform="rotate(${d * 60} 16 16)">${inked("M12 5 L27 16 L12 27 L16 16 Z", "#ffd84a")}</g>`));
-let words = {}, spell = null, visions = [];        // data/spells.json; the spell being aimed; those to be seen
+let words = {}, pictures = {}, spell = null, spellFirst = -1, visions = [];      // data/spells.json; the spell being aimed, the first hex of those with two aims; those to be seen
 const VISIONS = new Map();                        // their pictures
 let flames = [], shouts = [], clock = 0, orders = 0, pauses = 0, mouse = null;
 const results = {};                               // how the last battle of each mode ended
@@ -168,9 +168,8 @@ function line(at, f, count, taken) {
 // The regiments of a side: [{ creature, unit, count, bulk, back }], back: in the second line
 function army(side) {
   if (box) return box.armies[side].map((q) => {
-    const unit = units[q.key], c = battleCreature(q.key, creatures[q.key], q.numbers);
-    c.reach = Math.max(70, Math.min(160, unit.wide * 0.6 + 30)) + (q.numbers.brace ? 40 : 0);
-    return { creature: c, unit, count: q.numbers.count, bulk: Math.max(1, Math.min(2, Math.max(unit.wide, unit.tall * 0.8) / 95)), back: c.shy || (q.hero && q.hero.kind !== "fighter"), hero: q.hero };
+    const one = fresh(q.key, q.numbers);
+    return { ...one, count: q.numbers.count, back: one.creature.shy || (q.hero && q.hero.kind !== "fighter"), hero: q.hero };
   });
   const n = +$("sides").value, bows = Math.min(n, +$("bows").value), one = (creature, count, back) => ({ creature, unit: units[creature], count, bulk: 1, back });
   return Array.from({ length: n }, (_, i) => (side ? one("orc", +$("orcs").value) : i < n - bows ? one("pikeman", +$("pikes").value) : one("crossbowman", +$("pikes").value, true)));
@@ -222,6 +221,26 @@ function restartHexes() {
       if (q.hero) battle.lead(r, q.hero, units[heroUnit(q.hero)]);
     });
   }
+  // those a spell may call: their pictures come while the battle goes on already
+  battle.recruit = recruit;
+  if (box) for (const r of battle.regiments) for (const k of battle.spells(r)) if (SPELLS[k].unit) recruit(SPELLS[k].unit);
+}
+const coming = new Set();
+// { creature, unit, bulk }, or null while they load
+function recruit(kind) {
+  if (!creatures || !creatures[kind]) return null;
+  if (units[kind]) return fresh(kind, gameNumbers(creatures[kind]));
+  if (!coming.has(kind)) {
+    coming.add(kind);
+    loadUnit(view, kind.replace(/ /g, "_")).then((u) => { units[kind] = u; sounds.units.push(u); if (sounds.ctx) sounds.load(u).catch(() => {}); }).catch((e) => console.warn(e));
+  }
+  return null;
+}
+// a creature for the battle, its pictures and how much room it takes
+function fresh(key, numbers) {
+  const unit = units[key], creature = battleCreature(key, creatures[key], numbers);
+  creature.reach = Math.max(70, Math.min(160, unit.wide * 0.6 + 30)) + (numbers.brace ? 40 : 0);
+  return { creature, unit, bulk: Math.max(1, Math.min(2, Math.max(unit.wide, unit.tall * 0.8) / 95)) };
 }
 
 // Where the camera stands to see the whole field, from the side it is at (turns): near in the
@@ -443,15 +462,17 @@ function plan(r, sx, sy) {
   const no = (why) => ({ act: "no", why, q });
   if (action === "spell") {
     if (!spell) return no("wybierz czar");
-    const on = shielded ? shielded.hex : hex, bar = battle.hinders(r, spell) || battle.spellBars(r, spell, on);
-    return bar ? no(bar) : { act: "cast", key: spell, hex: on, q };
+    const on = isWhole(SPELLS[spell]) ? r.hex : shielded ? shielded.hex : hex, bar = battle.hinders(r, spell) || battle.spellBars(r, spell, on, spellFirst);
+    if (bar) return no(bar);
+    if (SPELLS[spell].then && spellFirst < 0) return { act: "aim", key: spell, hex: on, q };
+    return spellFirst < 0 ? { act: "cast", key: spell, hex: on, q } : { act: "cast", key: spell, hex: spellFirst, second: on, q };
   }
   if (q && q.side !== r.side) {
     if (action === "move") return no("wybrany jest ruch");
     const sees = battle.shots.look(r, q), seats = battle.seats(r, q);
     if (action === "shoot" || (action !== "melee" && sees === "ready" && (r.creature.shy || !seats.length)))
-      return sees === "ready" ? { act: "shoot", q, hex: -1 } : no({ far: "za daleko na strzał", hill: "strzał zasłania wzgórze" }[sees] || (battle.shots.loaded(r) ? "wróg obok, nie da się strzelać" : "nie ma czym strzelać"));
-    if (!seats.length) return no("za daleko na atak");
+      return sees === "ready" ? { act: "shoot", q, hex: -1 } : no({ far: "za daleko na strzał", hill: "strzał zasłania wzgórze" }[sees] || (battle.forbids(r, q) || (battle.shots.loaded(r) ? "wróg obok, nie da się strzelać" : battle.under(r, "unshot") ? "zapomnieli, jak się strzela" : "nie ma czym strzelać")));
+    if (!seats.length) return no(battle.forbids(r, q) || "za daleko na atak");
     let seat = seats[0];
     if (part !== null) {
       const off = (s) => { const d = Math.abs(board.dir(q.hex, s.hex) - part); return Math.min(d, 6 - d); };
@@ -475,7 +496,8 @@ function clickHex(r, sx, sy) {
   if (w.act === "move") done = battle.march(r, ...board.centre(w.hex), w.dir);
   else if (w.act === "melee") done = battle.attack(r, w.q, w.seat.hex, "melee");
   else if (w.act === "shoot") done = battle.attack(r, w.q, -1, "shoot");
-  else if (w.act === "cast") done = battle.cast(r, w.key, w.hex);
+  else if (w.act === "aim") { spellFirst = w.hex; return; }
+  else if (w.act === "cast") { done = battle.cast(r, w.key, w.hex, w.second ?? -1); spellFirst = -1; }
   else note = w.why ? w.why[0].toUpperCase() + w.why.slice(1) + "." : "";
   if (done) { orders++; action = null; }
 }
@@ -491,19 +513,19 @@ let shownPlan = null;
 function tipHex() {
   const r = chosen(), el = $("tip"), w = (shownPlan = r && mouse ? plan(r, ...mouse) : null), out = [];
   const seen = w && w.dir !== undefined ? ((w.dir + turns) % 6 + 6) % 6 : 0;         // the way on the screen
-  $("gl").style.cursor = !w ? "default" : w.act === "melee" ? SWORDS[seen] : w.act === "move" ? WALKS[seen] : w.act === "turn" ? TURNS[seen] : CURSORS[w.act];
+  $("gl").style.cursor = !w ? "default" : w.act === "melee" ? SWORDS[seen] : w.act === "move" ? WALKS[seen] : w.act === "turn" ? TURNS[seen] : CURSORS[w.act === "aim" ? "cast" : w.act];
   const q = w && w.q && w.q.side !== r.side ? w.q : mouse ? regimentAt(...mouse) : null;
   if (q) {
     out.push(`<b>${q.creature.many} ${q.name}</b>: ${q.soldiers.length}`);
     if (mode !== "live" && battle.ordered()) out.push(spiritWords(q));
     if (battle.morale) out.push(q.routing ? "uciekają" : moraleWords(q));
     if (heroWords(q)) out.push(heroWords(q));
-    if (battle.spells && battle.spells(q).length) out.push(`punkty czarów: ${battle.mana(q)}`);
-    if (q.charms) for (const k of q.charms) out.push(`<img src="${SPELL_ICON(k)}"> ${words[k].name}`);
-    if (q.guard) out.push(`broni się: obrona ×${times(BLOW.guard)}`);
+    if (battle.spells && !battle.mage(q) && battle.spells(q).length) out.push(`punkty czarów: ${battle.mana(q)}`);
+    if (q.charms) for (const [k, c] of q.charms) out.push(`<img src="${SPELL_ICON(k)}" onerror="this.remove()"> ${words[k].name}${c.turns ? ` (jeszcze ${turnsWord(c.turns)})` : c.power ? ` (${Math.round(c.power)})` : ""}`);
+    if (q.guard) out.push(`broni się: obrona ×${times(battle.wall(q))}`);
     if (!w || w.q !== q) { const c = q.creature; out.push(`atak ${c.attack} · obrona ${c.defense} · życie ${c.hp} · obrażenia ${c.dmg.join("–")}`); if (q.answered) out.push("już oddał w tej rundzie"); }
   }
-  if (w && w.act === "cast") tipSpell(out, r, w);
+  if (w && (w.act === "cast" || w.act === "aim")) tipSpell(out, r, w);
   else if (w && (w.act === "melee" || w.act === "shoot")) {
     const o = w.seat || battle.judge(r, q, r.hex, 0);
     out.push(w.act === "melee" ? `<b>atak: ${SIDES[o.side]}</b>` : `<b>strzał</b>${o.side === "front" ? "" : " · " + SIDES[o.side]}`);
@@ -518,7 +540,7 @@ function tipHex() {
     if (far > 1) out.push(`z daleka albo zza wzgórza: 1/${far} obrażeń`);
     const steps = shot || w.hex === r.hex ? 0 : battle.reachable.get(w.hex).steps;
     const f = battle.forecast(r, q, shot, { edge: battle.tactics ? (TACTICS[o.side] || 1) * o.height * rush : 1, steps, rush }), span = ([a, b]) => (a === b ? a : `${a}–${b}`);
-    const c = r.creature, d = q.creature.defense * (q.guard ? BLOW.guard : 1);
+    const c = r.creature, d = q.creature.defense * battle.wall(q);
     out.push(`atak ${c.attack} / obrona ${times(d)} = ×${times(c.attack / d)}`);
     out.push(`<b>${f.usual ? "zwykle " : ""}${span(f.dmg)} obrażeń, zginie ${span(f.dead)}</b>`);
     // what comes back, from those left
@@ -548,43 +570,85 @@ function tipHex() {
 // what the ground of a hex costs r, and why
 function groundWords(r, hex) {
   const t = board.ground(hex), cost = battle.groundCost(r, hex), usual = HEXES.ground ? GROUND_COST[t] || 1 : 1, out = [];
-  const name = t < 0 ? "droga" : TERRAIN_PL[t];
+  const name = board.sand && board.sand.has(hex) ? "lotne piaski" : t < 0 ? "droga" : TERRAIN_PL[t];
   out.push(cost > 1 ? `${name}: krok kosztuje ${times(cost)}` : usual > 1 ? `${name}: ich rodzimy teren, bez kary` : name);
   if (board.kinds[hex] === HEX.forest && HEXES.wood) out.push(`las: +${times(HEXES.wood)}`);
   return out;
 }
 
+// what a spell of r does; how many come when it calls somebody
+function whatSpell(r, key) {
+  const s = SPELLS[key], power = battle.power(r, key), c = s.do === "summon" && creatures && creatures[s.unit];
+  return c ? `przywołuje: ${c.plural}, ${Math.max(1, Math.min(MAGIC.crowd, Math.floor(power / (c.xp || 10))))}; ruszą w następnej rundzie` : spellWords(key, power);
+}
 // what a spell would do, on the regiment or the hex under the mouse
 function tipSpell(out, r, w) {
-  const s = SPELLS[w.key], name = `<b>${words[w.key].name}</b> (${s.cost} pkt)`;
-  if (w.key === "heal") { out.push(name, `rany: ${Math.ceil(battle.hurtOf(w.q))}, uleczy do ${battle.power(r, "heal")}`); return; }
-  if (!s.base) { out.push(name, charmWords(w.key)); if (w.q && w.q.creature.resist) out.push(`odporni: ${w.q.creature.resist}% szans, że nie zadziała`); return; }
-  out.push(name);
-  for (const { q, harm } of battle.struck(r, w.key, w.hex, r.side)) {
-    const own = q.side === r.side;
-    out.push(`${own ? "<b>uwaga, swoi: " : ""}${q.creature.many} ${q.name}: ${harm} obrażeń, zginie ${battle.toll(q, harm)}${q.hero ? ", dosięgnie też bohatera" : ""}${own ? "</b>" : ""}`);
+  const s = SPELLS[w.key], list = w.act === "cast" && !s.then ? battle.touched(r, w.key, w.hex, r.side) : [];
+  out.push(`<b>${words[w.key].name}</b> (${battle.price(r, w.key)} pkt)`);
+  if (w.act === "aim") out.push(s.then === "friend" ? "teraz kliknij ten pułk, potem drugi" : "kliknij ten pułk, potem miejsce dla niego");
+  else if (isWhole(s)) out.push("<i>bez celu: kliknij gdziekolwiek</i>");
+  if (isHarm(s)) {
+    for (const { q, harm } of battle.struck(r, w.key, w.hex, r.side)) {
+      const own = q.side === r.side;
+      out.push(`${own ? "<b>uwaga, swoi: " : ""}${q.creature.many} ${q.name}: ${harm} obrażeń, zginie ${battle.toll(q, harm)}${q.hero ? ", dosięgnie też bohatera" : ""}${own ? "</b>" : ""}`);
+    }
+    return;
   }
+  out.push(`<span class="wide">${whatSpell(r, w.key)}</span>`);
+  for (const { q } of list) {
+    const ward = s.resisted && (q.side !== r.side || isBad(s)) ? battle.ward(q, w.key) : 0, hurt = s.do === "heal" ? Math.ceil(battle.hurtOf(q)) : 0;
+    if (list.length > 1 || ward || hurt) out.push(`${q.creature.many} ${q.name}${hurt ? `: rany ${hurt}` : ""}${ward ? `: ${ward}% szans, że nie zadziała` : ""}`);
+  }
+  const dead = s.on === "body" && battle.corpse(w.hex, w.key);
+  if (dead) out.push(`polegli: ${dead.creature.many} ${dead.name}, ${battle.dead(dead)}`);
 }
-const charmWords = (key) => ({ slow: "ruch i szybkość o połowę mniejsze, do końca bitwy", haste: `ruch +${Math.max(1, Math.round(MAGIC.haste / HEXES.cells))} heks., szybkość +3, do końca bitwy`, bless: "zawsze największe obrażenia, do końca bitwy" }[key]);
 
-// the spells to choose from, over the bar
+// the spells to choose from, over the bar: by schools, weakest first; below them what the one
+// under the mouse (or chosen) does
 let shownSpells = "";
 function spellBar() {
-  const r = mode === "hexes" ? chosen() : null, all = r ? battle.spells(r) : [], on = action === "spell" && all.length;
-  if (on && !all.includes(spell)) spell = all.length === 1 ? all[0] : null;
-  const key = on ? [r.side, r.name, battle.mana(r), spell, ...all].join() : "";
+  const r = mode === "hexes" ? chosen() : null, all = r ? battle.spells(r).slice().sort(byBook) : [], on = action === "spell" && all.length;
+  if (on && !all.includes(spell)) { spell = all.length === 1 ? all[0] : null; spellFirst = -1; }
+  if (!on) spellFirst = -1;
+  const bars = on ? all.map((k) => battle.hinders(r, k)) : [], key = on ? [r.side, r.name, battle.mana(r), spell, spellFirst, ...all, ...bars].join() : "";
   if (key === shownSpells) return;
+  const top = $("spellList") ? $("spellList").scrollTop : 0;
   shownSpells = key;
-  $("spells").style.display = on ? "flex" : "none";
+  $("spells").style.display = on ? "block" : "none";
   if (!on) return;
-  $("spells").replaceChildren(...all.map((k) => {
-    const b = document.createElement("button"), bar = battle.hinders(r, k);
-    b.innerHTML = `<img src="${SPELL_ICON(k)}" alt=""><span>${words[k].name}</span><i>${SPELLS[k].cost} pkt</i>`;
-    b.title = `${bar ? bar[0].toUpperCase() + bar.slice(1) + ".\n" : ""}${words[k].help}${SPELLS[k].base ? `\nSiła: ${battle.power(r, k)}` : ""}`;
-    b.disabled = !!bar; b.className = k === spell ? "on" : "";
-    b.onclick = () => { spell = k; };
-    return b;
-  }), Object.assign(document.createElement("b"), { textContent: `punkty czarów: ${battle.mana(r)}` }));
+  const list = document.createElement("div"), info = document.createElement("div"), schools = new Set(all.map((k) => SPELLS[k].school));
+  list.id = "spellList"; info.id = "spellAbout";
+  const tell = (k) => {
+    if (!k) { info.innerHTML = `Punkty czarów: <b>${battle.mana(r)}</b>. Wybierz czar, potem cel.`; return; }
+    const bar = battle.hinders(r, k), s = SPELLS[k];
+    info.innerHTML = `<b>${words[k].name}</b> · ${SCHOOLS[s.school]}, poziom ${s.level} · koszt ${battle.price(r, k)} z ${battle.mana(r)} pkt · cel: ${s.do === "summon" ? "nie trzeba" : SPELL_ON[s.on]}${bar ? ` · <b style="color:#a02a10">${bar}</b>` : ""}<br>${whatSpell(r, k)}`;
+  };
+  // one is chosen: out of the way of the board
+  if (spell) {
+    const row = document.createElement("div"), other = Object.assign(document.createElement("button"), { textContent: "inny czar…", onclick() { spell = null; spellFirst = -1; } });
+    row.className = "spellOne"; row.innerHTML = `<img src="${SPELL_ICON(spell)}" alt="">`;
+    row.append(info, other); $("spells").replaceChildren(row);
+    tell(spell);
+    return;
+  }
+  let school = null;
+  for (const k of all) {
+    if (schools.size > 1 && SPELLS[k].school !== school) { school = SPELLS[k].school; list.append(Object.assign(document.createElement("h4"), { textContent: SCHOOLS[school] })); }
+    const b = document.createElement("button");
+    b.innerHTML = `<img src="${SPELL_ICON(k)}" alt="${words[k].name}"><i>${battle.price(r, k)}</i>`;
+    if (battle.hinders(r, k)) b.style.opacity = 0.4;
+    b.onmouseenter = () => tell(k); b.onmouseleave = () => tell(null);
+    b.onclick = () => { if (battle.hinders(r, k)) return; spell = k; spellFirst = -1; };
+    list.append(b);
+  }
+  $("spells").replaceChildren(list, info);
+  list.scrollTop = top;
+  tell(null);
+}
+// quicksand and smoke on the hexes painted (terrain.js)
+function spelled(kinds) {
+  for (const [what, bit] of [["sand", 8], ["smoke", 128]]) for (const i of board[what] || []) kinds[i] |= bit;
+  return kinds;
 }
 
 // spells in the air and where they strike
@@ -595,35 +659,40 @@ function picture(name) {
 }
 function drawVisions(g) {
   const hex = mode === "hexes" ? board.grid.width * PX * view.zoom() / view.dpr : 100;
-  const still = (w, name, meta, n, k) => { const [x, y, u, v, ox, oy] = meta.rects[meta.frames[n]], pic = picture(name); if (pic) g.drawImage(pic, x, y, u, v, ox * k, oy * k, u * k, v * k); };
+  const still = (name, meta, n, k) => { const [x, y, u, v, ox, oy] = meta.rects[meta.frames[n]], pic = picture(name); if (pic) g.drawImage(pic, x, y, u, v, ox * k, oy * k, u * k, v * k); };
   for (const v of visions) {
-    const meta = words[v.key], a = at(...v.from), b = at(...v.to);
-    if (!a || !b) continue;
-    g.save();
-    if (v.age < v.flight) {
-      const t = v.age / v.flight, up = hex * 0.45, f = meta.flight;
-      g.translate(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - up * (1 - t * 0.6));
-      g.rotate(Math.atan2(b[1] - a[1] + up * 0.6, b[0] - a[0]));
-      still(v, v.key + "_flight", f, Math.floor(v.age * 1000 / f.ms) % f.frames.length, hex / 110);
-    } else {
-      const age = v.age - v.flight, n = meta.anim ? Math.floor(age * 1000 / meta.anim.ms) : 0;
-      g.translate(b[0], b[1] - hex * (v.key === "lightning" ? 0 : v.key === "fireball" ? 0.25 : 0.3));
-      if (meta.anim) { if (n < meta.anim.frames.length * (v.key === "lightning" ? 2 : 1)) still(v, v.key, meta.anim, n % meta.anim.frames.length, hex / (v.key === "fireball" ? 130 : v.key === "lightning" ? 170 : 105)); }
-      else if (age < 0.45) {                      // the fist and the bolt have no pictures for it: a flash
-        const size = hex * (0.25 + age), c = g.createRadialGradient(0, 0, 0, 0, 0, size), tone = v.key === "ice" ? "170,220,255" : "255,225,150";
-        c.addColorStop(0, `rgba(${tone},${0.9 * (1 - age / 0.45)})`); c.addColorStop(1, `rgba(${tone},0)`);
-        g.globalCompositeOperation = "lighter"; g.fillStyle = c; g.beginPath(); g.arc(0, 0, size, 0, 7); g.fill();
+    const word = words[v.key], a = at(...v.from), fly = pictures[word.flight], anim = pictures[word.anim], flash = word.anim === "lightning", blast = word.anim === "fireball";
+    if (anim) picture(word.anim);
+    for (const to of v.age < v.flight ? [v.to] : v.all) {
+      const b = at(...to);
+      if (!a || !b) continue;
+      g.save();
+      if (v.age < v.flight) {
+        const t = v.age / v.flight, up = hex * 0.45;
+        g.translate(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - up * (1 - t * 0.6));
+        g.rotate(Math.atan2(b[1] - a[1] + up * 0.6, b[0] - a[0]));
+        if (fly) still(word.flight, fly, Math.floor(v.age * 1000 / fly.ms) % fly.frames.length, hex / 110);
+      } else {
+        // a fire on one regiment is smaller than a ball, an inferno larger
+        const age = v.age - v.flight, n = anim ? Math.floor(age * 1000 / anim.ms) : 0, wide = SPELLS[v.key].area ? Math.max(1, SPELLS[v.key].area.length * 0.5) : 0.6;
+        g.translate(b[0], b[1] - hex * (flash ? 0 : blast ? 0.25 : 0.3));
+        if (anim) { if (n < anim.frames.length * (flash ? 2 : 1)) still(word.anim, anim, n % anim.frames.length, hex / (blast ? 130 / wide : flash ? 170 : 105)); }
+        else if (age < 0.45) {                      // the fist and the bolt have no pictures for it: a flash
+          const size = hex * (0.25 + age), c = g.createRadialGradient(0, 0, 0, 0, 0, size), tone = v.key === "ice bolt" ? "170,220,255" : "255,225,150";
+          c.addColorStop(0, `rgba(${tone},${0.9 * (1 - age / 0.45)})`); c.addColorStop(1, `rgba(${tone},0)`);
+          g.globalCompositeOperation = "lighter"; g.fillStyle = c; g.beginPath(); g.arc(0, 0, size, 0, 7); g.fill();
+        }
       }
+      g.restore();
     }
-    g.restore();
   }
 }
-// the signs of lasting spells beside a regiment's shield or icon
+// the signs of lasting spells beside a regiment's shield or icon, six in a column
 function drawCharms(g, r, x, y, size) {
-  if (r.charms) [...r.charms].forEach((k, i) => {
-    const pic = face("spell/" + k);
-    g.fillStyle = "#1c1208"; g.fillRect(x - 1, y + i * (size + 2) - 1, size + 2, size + 2);
-    if (pic) g.drawImage(pic, x, y + i * (size + 2), size, size);
+  if (r.charms) [...r.charms.keys()].forEach((k, i) => {
+    const pic = face("spell/" + k), u = x + Math.floor(i / 6) * (size + 2), v = y + i % 6 * (size + 2);
+    g.fillStyle = "#1c1208"; g.fillRect(u - 1, v - 1, size + 2, size + 2);
+    if (pic) g.drawImage(pic, u, v, size, size);
   });
 }
 
@@ -891,11 +960,13 @@ function deedWords(d) {
   if (d.hero) return gone(d.hero);
   if (d.spell) {
     const who = d.caster, aim = d.q ? `: ${called(d.q)}` : "";
-    const fell = d.struck && d.lost ? ` — zabici: ${d.struck.map(([q, n]) => `${n}${d.struck.length > 1 ? ` (${called(q)})` : ""}`).join(", ") || "nikt"}` : "";
-    return `${who ? `<b style="color:${COLORS[d.r.side]}">${who.name}</b>` : called(d.r)}, czar <b>${words[d.spell].name}</b>${d.struck && d.struck.length > 1 ? "" : aim}${d.resisted ? " — odporni, bez skutku" : fell}`;
+    const no = d.resisted ? ` — odporni: ${d.resisted.map(called).join(", ")}` : "", up = d.raised ? ` — ${d.raised.r.summonedBy ? "przybywa" : "wstaje"} ${d.raised.n}${d.raised.r === d.q ? "" : `: ${called(d.raised.r)}`}` : "";
+    const fell = up ? "" : d.struck && d.lost ? ` — zabici: ${d.struck.map(([q, n]) => `${n}${d.struck.length > 1 ? ` (${called(q)})` : ""}`).join(", ") || "nikt"}` : "";
+    return `${who ? `<b style="color:${COLORS[d.r.side]}">${who.name}</b>` : called(d.r)}, czar <b>${words[d.spell].name}</b>${d.struck && d.struck.length > 1 ? "" : aim}${fell}${up}${no}`;
   }
   if (d.found) return `${called(d.r)} wpadają na ukrytych: ${called(d.found)}`;
   if (d.what === "move") return `${called(d.r)} przesuwają się`;
+  if (d.what === "held") return `${called(d.r)} tracą turę (czar)`;
   if (d.what === "wait") return `${called(d.r)} czekają`;
   if (d.what === "defend") return `${called(d.r)} bronią się`;
   if (d.what === "flee") return `${called(d.r)} uciekają!`;
@@ -961,9 +1032,13 @@ function help() {
   <h3>Czary</h3><dl>
   ${row("jak", `Przycisk „Czar” (M), potem czar i cel. Zastępuje ruch i atak: pułk stoi. Zasięg: ${MAGIC.range} heksów, wzgórza nie wadzą. Z wrogiem obok nie da się czarować.`)}
   ${row("punkty czarów", "Na całą bitwę, nie wracają. Mag-bohater ma ich tym więcej, im wyższy poziom, a czary są silniejsze.")}
-  ${row("kula ognia", `Pełna siła na wybranym heksie, ×${x(MAGIC.beside)} na sześciu sąsiednich. Parzy też swoich i ukrytych w lesie.`)}
-  ${row("do końca bitwy", "Działają Spowolnienie, Przyspieszenie i Błogosławieństwo. Spowolnienie i Przyspieszenie znoszą się nawzajem.")}
-  ${row("kto jeszcze", "Magowie, dżinny, żywiołaki wody, czarodziejskie smoki i złe czarownice.")}</dl>
+  ${row("jakie", "Mag zna czary swojej szkoły, do poziomu swojej biegłości (1 + połowa poziomu, najwyżej 5). Inne można mu dać w piaskownicy. Co robi czar, mówi pasek nad rozkazami.")}
+  ${row("na wszystkich", "Czary grupowe i przywołania nie mają celu: wybierz czar i kliknij gdziekolwiek.")}
+  ${row("dwa cele", "Teleportacja, Przemieszczenie, Męczennik i Poświęcenie: najpierw pułk, potem miejsce albo drugi pułk.")}
+  ${row("obszar", "Kula ognia i inne wybuchy parzą też swoich i ukrytych w lesie.")}
+  ${row("znaki", "Ikony przy pułku to czary, które na nim leżą. Najedź na pułk: zobaczysz, ile jeszcze potrwają.")}
+  ${row("odporność", "Obrażenia są o tyle mniejsze, a złe czary mają tyle szans, że nie zadziałają.")}
+  ${row("kto jeszcze", "Magowie, dżinny, żywiołaki wody, czarodziejskie smoki, złe czarownice, archanioły, archidiabły i inne. Ich czary są tym silniejsze, im więcej ich zostało.")}</dl>
   <h3>Ile obrażeń</h3>
   ${battle.stacked() ? `<p>Heroes IV, cały oddział naraz:<br><b>suma rzutów wszystkich × atak / obrona</b>${t ? " × kierunek × wysokość × szarża" : ""}</p><p>Zabici = obrażenia / życie jednego, reszta zostaje jako rana.</p>`
     : `<p>Każdy żołnierz bije sam, do ${BLOW.blows} razy:<br><b>rzut × atak / obrona</b>${t ? " × kierunek × wysokość × szarża" : ""}</p><p>„Zwykle 120–180” znaczy: tak kończy się około 9 starć na 10. Dokładnie się nie da, bo nie każdy dosięgnie wroga.</p>`}
@@ -1034,10 +1109,16 @@ function drawShields(g) {
     g.globalAlpha = Math.max(0, Math.min(1, 2.5 - s.age));
     g.strokeStyle = "#200"; g.lineWidth = 4; g.fillStyle = "#ffd84a";
     const y = p[1] - (flat() ? tokenSize() * 1.2 + 16 : 24) - s.age * 9 - s.row * 18;
-    const text = TELL[s.name] || s.name;
+    const text = TELL[s.name] || (words[s.name] && words[s.name].name) || s.name;
     g.strokeText(text, p[0], y); g.fillText(text, p[0], y);
   }
   g.globalAlpha = 1;
+}
+
+// the hero of the regiment whose turn it is, in the bar
+function heroBadge(r) {
+  const h = r.hero, part = (v, all, colour) => `<s><u style="width:${Math.round(100 * Math.max(0, Math.min(1, v / (all || 1))))}%;background:${colour}"></u></s>`, mage = battle.mage && battle.mage(r);
+  return ` <span class="badge"><img src="${ICON("hero/" + h.id)}" onerror="this.remove()"><span><b>${h.name}</b>${part(h.hp, h.full, "#b8342a")}${Math.ceil(h.hp)}/${h.full}${mage ? `${part(battle.mana(r), h.mana ?? heroMana("mage", h.level), "#4a6ad0")}${battle.mana(r)} pkt` : ""}</span></span>`;
 }
 
 function report() {
@@ -1058,8 +1139,9 @@ function report() {
   if (results.hexes) out.push("<i>Heksy:</i> " + results.hexes);
   if (mode !== "live") {
     const r = battle.current;
-    $("order").innerHTML = battle.phase === "over" ? "Koniec bitwy" : !r ? "" : veiled(r) ? `Runda ${battle.round} · wróg się skrada…` : `${box ? `<img src="${ICON(r.kind)}" onerror="this.remove()" title="${(r.creature.long || "").replace(/"/g, "&quot;")}">` : ""}Runda ${battle.round} · <b>${r.creature.many} ${r.name}</b>${r.hero ? ` i ${r.hero.name}` : ""}${chosen() ? " — twój rozkaz" : ""}`;
+    $("order").innerHTML = battle.phase === "over" ? "Koniec bitwy" : !r ? "" : veiled(r) ? `Runda ${battle.round} · wróg się skrada…` : `${box ? `<img src="${ICON(r.kind)}" onerror="this.remove()" title="${(r.creature.long || "").replace(/"/g, "&quot;")}">` : ""}Runda ${battle.round} · <b>${r.creature.many} ${r.name}</b>${chosen() ? " — twój rozkaz" : ""}`;
     if (r && !chosen() && !veiled(r)) { const d = battle.deeds[battle.deeds.length - 1]; if (d && !d.lost) $("order").innerHTML += doing(d); }
+    if (r && r.hero && battle.phase !== "over" && !veiled(r)) $("order").innerHTML += heroBadge(r);
     $("wait").disabled = !chosen() || r.later || !battle.queue.length; $("defend").disabled = $("auto1").disabled = !chosen();
     const c = chosen();
     $("acts").style.display = mode === "hexes" ? "" : "none";
@@ -1086,8 +1168,10 @@ function frame(now) {
       else if (e.kind === "fire") { const c = battle.centre(e.r); flames.push({ x: e.x, z: e.z, age: -0.04 * Math.hypot(e.x - c[0], e.z - c[1]), seed: Math.random() * 7 }); }
       else if (e.kind === "spell") {
         visions.push({ ...e, age: 0 });
-        if (loud) setTimeout(() => { const a = new Audio(`data/spells/${e.key}.wav`); a.volume = 0.45; a.play().catch(() => {}); }, e.key === "fireball" ? e.flight * 1000 : 0);
+        const sound = words[e.key].sound;
+        if (loud && sound) setTimeout(() => { const a = new Audio(`data/spells/${sound}.wav`); a.volume = 0.45; a.play().catch(() => {}); }, e.key === "fireball" ? e.flight * 1000 : 0);
       }
+      else if (e.kind === "loss") { if (e.n > 0) shouts.push({ r: e.r, name: `−${e.n}`, age: 0, row: 1 }); }
       else if (e.kind === "engage") {
         if (e.r.morale <= 0) continue;
         if (mode === "live" && $("auto").checked && mine(e.r)) pause(true, `PAUZA: ${e.r.creature.many} ${e.r.name} w walce`);
@@ -1098,13 +1182,13 @@ function frame(now) {
     for (const f of flames) f.age += dt;
     for (const v of visions) v.age += dt;
   }
-  shouts = shouts.filter((s) => s.age < 2.5); flames = flames.filter((f) => f.age < 0.9); visions = visions.filter((v) => v.age < v.flight + 3.2);
+  shouts = shouts.filter((s) => s.age < 2.5); flames = flames.filter((f) => f.age < 0.9); visions = visions.filter((v) => v.age < v.flight + 5);
   // the chosen one has fallen: the next
   if (mode === "live" && !chosen()) picked = battle.regiments.find((r) => mine(r) && r.soldiers.length && !r.routing) || null;
   for (const k in ACTS) $(ACTS[k]).className = action === k ? "on" : "";
   spellBar();
-  if (mode === "hexes" && action === "spell" && spell && chosen()) view.paintHexes(battle.spellMarks(chosen(), spell, shownPlan && shownPlan.act === "cast" ? shownPlan.hex : -1));
-  else if (mode === "hexes") view.paintHexes(battle.marks(chosen(), shownPlan && shownPlan.act !== "no" && shownPlan.act !== "turn" ? shownPlan.hex : -1, shownPlan && shownPlan.seats));
+  if (mode === "hexes" && action === "spell" && spell && chosen()) view.paintHexes(spelled(battle.spellMarks(chosen(), spell, shownPlan && ["cast", "aim"].includes(shownPlan.act) ? shownPlan.second ?? shownPlan.hex : -1, spellFirst)));
+  else if (mode === "hexes") view.paintHexes(spelled(battle.marks(chosen(), shownPlan && shownPlan.act !== "no" && shownPlan.act !== "turn" ? shownPlan.hex : -1, shownPlan && shownPlan.seats)));
   const was = above;
   tactical(dt); placeTokens(dt); told();
   if (was !== above) labels();
@@ -1138,9 +1222,10 @@ function frame(now) {
   if (params.get("piaskownica")) {
     creatures = (await (await fetch("data/creatures.json")).json()).creatures;
     words = await fetch("data/spells.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));       // tools/make_web_spells.py
-    for (const k in SPELLS) { words[k] = words[k] || { name: k, help: "" }; for (const p of ["", "_flight"]) if (words[k][p ? "flight" : "anim"]) picture(k + p); }
+    pictures = words.pictures || {}; words = words.words || {};
+    for (const k in SPELLS) words[k] = words[k] || { name: k, help: "" };
     box = loadSandbox(creatures);
-    setRules(box.rules);
+    setRules(box.rules); setSpells(box.spells);
     SIDE[0] = "Fioletowi"; SIDE[1] = "Zieloni";
     $("title").textContent = "Piaskownica"; $("plain").style.display = $("plainRules").style.display = $("evenL").style.display = "none";
     $("mixName").textContent = "Zasady: " + (mixName(box) || "własny miks");

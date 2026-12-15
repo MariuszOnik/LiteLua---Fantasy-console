@@ -1,17 +1,18 @@
-"""The spells our battle knows, for the browser: their numbers and words, icons, animations
-and sounds. From the player's own copy of the game: the output stays in html/data/, which is
-never in git. The figures that cast them (state cast_spell): make_web_units.py.
+"""The spells our battle knows (html/spelltable.js), for the browser: their words, icons,
+animations and sounds. From the player's own copy of the game: the output stays in html/data/,
+which is never in git. The figures that cast them (state cast_spell): make_web_units.py.
 
   python HeroesDS/tools/make_web_spells.py "C:/gog/HoMM 4 Complete/Data"
 
-  html/data/spells.json        { <key>: { name, help, level, cost, school, base, increase, anim, flight } }
-                               anim, flight: { ms, w, h, rects: [[x, y, w, h, ox, oy], ...], frames } as in
-                               actor.json, (ox, oy) from the point it hangs on
-  html/data/spells/<key>.png, <key>_flight.png, <key>.wav
-  html/data/icons/spell/<key>.png   (52 px)
+  html/data/spells.json        { words: { <key>: { name, help, anim, flight, sound } },      names of files below, or none
+                                 pictures: { <file>: { ms, w, h, rects: [[x, y, w, h, ox, oy], ...], frames } } }
+                               as in actor.json, (ox, oy) from the point it hangs on
+  html/data/spells/<file>.png, <file>.wav
+  html/data/icons/spell/<key>.png   (52 px)        in all the names _ for a space
 """
 import json
 import os
+import re
 import sys
 
 from PIL import Image
@@ -26,13 +27,22 @@ import h4table  # noqa: E402
 from make_web_units import pack, wav  # noqa: E402
 
 OUT = os.path.join(HERE, "..", "html", "data")
-# key: what the game calls it
-SPELLS = {"fireball": "fireball", "lightning": "lightning", "fist": "magic fist", "ice": "ice bolt",
-          "slow": "order slow", "haste": "haste", "bless": "bless", "heal": "heal"}
-SOUND = {"fireball": "fire ball"}
-BURST = [f"actor_sequence.spells.Fire Ball.{part}.2.h4d" for part in ("pre", "loop", "post")]
-FLIGHT = {"fireball": "actor_sequence.missile.fireball.e.h4d", "fist": "actor_sequence.missile.magic fist.e.h4d",
-          "ice": "actor_sequence.missile.ice bolt.e.h4d"}      # to the right; the page turns it
+TABLE = os.path.join(HERE, "..", "html", "spelltable.js")
+SOUND = {"fireball": "fire ball", "nature haste": "natural haste", "raise ghost": "raise ghosts", "summon_waspwort": "summon mantis"}
+# sequences of an actor: their parts, hung by the middle, ms, how often the second goes round
+ACTOR = "actor_sequence.spells."
+SEQUENCES = {"fireball": ([ACTOR + f"Fire Ball.{part}.2.h4d" for part in ("pre", "loop", "post")], 80, 2),
+             "fire ring": ([ACTOR + "Fire Ring.Fire Ring00.h4d"], 80, 1), "smoke": ([ACTOR + "Smoke.Smoke00.h4d"], 80, 1),
+             "cloud of confusion": ([ACTOR + "cloud_confusion.1.h4d"], 80, 1), "quicksand": ([ACTOR + "quicksand.quicksand2.h4d"], 80, 1)}
+FLIGHT = {k: f"actor_sequence.missile.{k}.e.h4d" for k in ("fireball", "magic fist", "ice bolt", "chain lightning")}      # to the right; the page turns it
+# the game draws these by its own code: the nearest of its pictures in their place
+LIKE = {"physical protection": "stoneskin", "ranged protection": "blur", "divine retribution": "holy word", "mass healing": "heal", "displacement": "town gate",
+        "teleport": "town gate", "frozen": "freeze", "steal all enchantments": "steal enchantment", "mass dispel": "dispel", "life drain": "vampiric touch",
+        "burning hands": "fireball", "kreegan fire": "fireball", "fire bolt": "fireball", "inferno": "fireball", "armageddon": "fireball", "chain lightning": "lightning",
+        "illusionary ally": "steal enchantment", "clone": "steal enchantment", "summon demon": "summon imps", "summon devils": "summon imps", "summon cerberus": "summon imps",
+        "summon venom spawn": "summon imps", "summon ice demon": "summon imps"}
+FLIES_LIKE = {"magic arrow": "magic fist", "fire bolt": "fireball"}
+clean = lambda name: name.replace(" ", "_")  # noqa: E731
 
 
 def atlas(pieces, path):
@@ -80,28 +90,52 @@ def main(argv):
     os.makedirs(icons, exist_ok=True)
     pictures = {i.name.strip().lower(): i for a in ("life", "order", "death", "chaos", "nature")
                 for i in h4d.parse(lib.read(f"layers.icons.spells.{a}.52.h4d")).images}
-    out = {}
-    for key, name in SPELLS.items():
-        r = table[name]
-        num = lambda v: int(v) if v.strip() else 0  # noqa: E731
-        s = out[key] = {"name": r[1].strip(), "help": r[33].strip(), "level": num(r[3]), "cost": num(r[4]), "school": r[5].strip().lower(),
-                        "base": num(r[6]), "increase": num(r[7])}
-        png = os.path.join(folder, key + ".png")
-        if key == "fireball":
-            s["anim"] = frames(lib, BURST, png, True, 80, 2)
-        elif f"animation.spell.{name}.h4d" in lib:
-            s["anim"] = effect(lib, name, png)
-        if key in FLIGHT:
-            s["flight"] = frames(lib, [FLIGHT[key]], os.path.join(folder, key + "_flight.png"), True, 70)
-        if name in pictures:
-            pictures[name].rgba().save(os.path.join(icons, key + ".png"), optimize=True)
-        sound = wav(lib.read(f"sound.spell.{SOUND.get(key, name)}.h4d"))
-        if sound:
-            with open(os.path.join(folder, key + ".wav"), "wb") as f:
-                f.write(sound)
-        print(f"{key}: {s['name']}, {s['cost']} pts, {s['base']}+{s['increase']}, {', '.join(f"{k}: {len(s[k]['frames'])} frames" for k in ('anim', 'flight') if k in s)}, {'sound' if sound else 'NO SOUND'}, {'icon' if name in pictures else 'NO ICON'}")
+    found = re.findall(r'^  "([^"]+)": \{(.*)\},$', open(TABLE, encoding="utf-8").read(), re.M)
+    single = {k: m[1] for k, rest in found if (m := re.search(r'\ball: "([^"]+)"', rest))}
+    words, shown = {}, {}
+
+    def picture(name):
+        """The file of an animation, made when it is wanted first; "" when the game has none"""
+        if clean(name) not in shown:
+            png = os.path.join(folder, clean(name) + ".png")
+            if name in SEQUENCES:
+                shown[clean(name)] = frames(lib, SEQUENCES[name][0], png, True, *SEQUENCES[name][1:])
+            elif f"animation.spell.{name}.h4d" in lib:
+                shown[clean(name)] = effect(lib, name, png)
+            else:
+                return ""
+        return clean(name)
+
+    for key, rest in found:
+        r, one = table[key], single.get(key, key)
+        s = words[key] = {"name": r[1].strip(), "help": r[33].strip()}
+        s["anim"] = picture(LIKE.get(key, one)) or (picture("summon leprechaun") if "summon" in rest else "")
+        fly = FLIES_LIKE.get(key, key)
+        if fly in FLIGHT:
+            s["flight"] = clean(fly) + "_flight"
+            if s["flight"] not in shown:
+                shown[s["flight"]] = frames(lib, [FLIGHT[fly]], os.path.join(folder, s["flight"] + ".png"), True, 70)
+        for name in (key, one):
+            entry = f"sound.spell.{SOUND.get(name, name)}.h4d"
+            sound = entry in lib and wav(lib.read(entry))
+            if sound:
+                s["sound"] = clean(name)
+                with open(os.path.join(folder, clean(name) + ".wav"), "wb") as f:
+                    f.write(sound)
+                break
+        icon = key if key in pictures else {"fire shield": "fire aura", "cold resistance": "fire resistance", "protection from life": "protection from death", "physical protection": "stoneskin", "ranged protection": "blur"}.get(key)
+        if icon in pictures:
+            pictures[icon].rgba().save(os.path.join(icons, clean(key) + ".png"), optimize=True)
+        own = os.path.join(OUT, "icons", "ability", clean(key) + ".png")      # make_web_creatures.py
+        if icon not in pictures and os.path.exists(own):
+            Image.open(own).resize((52, 52)).save(os.path.join(icons, clean(key) + ".png"))
+            icon = next(iter(pictures))
+        lacks = [w for w, has in (("picture", s["anim"] or "flight" in s), ("sound", "sound" in s), ("icon", icon in pictures)) if not has]
+        if lacks:
+            print(f"{key} ({s['name']}): no {', no '.join(lacks)}")
     with open(os.path.join(OUT, "spells.json"), "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"words": words, "pictures": shown}, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"{len(words)} spells, {len(shown)} pictures")
 
 
 if __name__ == "__main__":

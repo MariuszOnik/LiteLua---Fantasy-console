@@ -24,6 +24,11 @@ Nowy wpis na górze.
   ucieczka z pola, gdy padnie gwardia.
 - Koszty terenu z instrukcji Heroes IV (s. 30), na rodzimym terenie i drodze bez kary. W lesie kryją się już tylko
   bandyci, osłona przed pociskami została. Muzyka końca grała w kółko (`told` nadpisywał silnik); kula ognia mniejsza.
+- Wszystkie 170 czarów bitewnych z Heroes IV (tabela `spelltable.js`), z przywołaniami, wskrzeszaniem, hipnozą i czarami
+  grupowymi; liczby czarów i listy czarów magów do zmiany w piaskownicy; bohater ma własną kartę jak jednostki.
+  Przy okazji ożyły umiejętności po ciosie (trucizna, wampiryzm, ogłuszenie…).
+- `tests/spells_test.js`: każdy czar rzucony w małej bitwie. `Regiment.update` liczy przepychanie tylko z bliskimi:
+  `battle_test.js` 2:27 → 1:32.
 - Obrót planszy co 60°; przez las da się przejść (uwaga Mańka: drzewa blokowały heksy), drzewa przed pułkiem bledną.
 - Kronika ruchów, prognoza obrażeń i odwetu, pomoc (H). Orkowie komputera rzucają toporkami: wcześniej atak
   wręcz zawsze wygrywał w ocenie, bo chodzą dalej, niż rzucają.

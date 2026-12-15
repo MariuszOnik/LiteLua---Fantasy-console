@@ -17,20 +17,21 @@ const HERO = {
 const HERO_KINDS = { fighter: "wojownik", archer: "łucznik", mage: "mag" };
 
 // his numbers by his level (an archer strikes with half of what he shoots with); hit points and damage are Heroes IV's (docs/MECHANICS.md 9)
-function heroNumbers(kind, level) {
-  const dmg = [16, 24].map((k) => Math.floor(k * (level - 1) / 10) + k), skill = Math.min(40, 10 + level);
-  return { hp: 10 * level + 90, dmg: kind === "archer" ? dmg.map((v) => v / 2) : dmg, attack: skill, defense: skill,
-    shoot: kind === "archer" ? { range: HERO.range * 5.7, dmg, shots: 12, salvo: Infinity, speed: 15, reload: 2, look: "bolt" } : null };
+// own: those the sandbox has changed, { hp, dmg0, dmg1, attack, defense, shots, range }
+function heroNumbers(kind, level, own = {}) {
+  const skill = Math.min(40, 10 + level), lo = own.dmg0 ?? Math.floor(16 * (level - 1) / 10) + 16, dmg = [lo, Math.max(lo, own.dmg1 ?? Math.floor(24 * (level - 1) / 10) + 24)];
+  return { hp: own.hp ?? 10 * level + 90, dmg: kind === "archer" ? dmg.map((v) => v / 2) : dmg, attack: own.attack ?? skill, defense: own.defense ?? skill,
+    shoot: kind === "archer" ? { range: (own.range ?? HERO.range) * 5.7, dmg, shots: own.shots ?? 12, salvo: Infinity, speed: 15, reload: 2, look: "bolt" } : null };
 }
 
 // his pictures (tools/make_web_units.py, heroes)
 const heroUnit = (h) => `hero_${h.alignment}_${h.kind}_${h.female ? "female" : "male"}`;
 
-// spec: { name, kind, level, female } and unit, his pictures. The same shape as a soldier's
+// spec: { name, kind, level, female, numbers (changed), spells (a mage's, when not his school's) } and unit, his pictures. The same shape as a soldier's
 // (Regiment.resize), with `creature`: his own numbers in place of the regiment's.
 function makeHero(r, spec, unit = null) {
-  const n = heroNumbers(spec.kind, spec.level);
-  return { ...spec, hero: true, unit, r, full: n.hp, hp: n.hp, creature: { ...n, abilities: new Set(), alignment: spec.alignment, level: 0 },
+  const own = spec.numbers || {}, n = heroNumbers(spec.kind, spec.level, own);
+  return { ...spec, mana: spec.mana ?? own.mana, magic: spec.magic ?? own.magic, hero: true, unit, r, full: n.hp, hp: n.hp, creature: { ...n, abilities: new Set(), alignment: spec.alignment, level: 0 },
     x: r.x, z: r.z, vx: 0, vz: 0, hx: r.dx, hz: r.dz, phase: Math.random(), jx: 0, jz: 0, zeal: 1,
     anim: "wait", since: 0, still: 0, fidget: 4 + Math.random() * 16, dir: -1, foe: null, rest: Math.random(), shots: n.shoot ? n.shoot.shots : 0, salvo: n.shoot ? Infinity : 0 };
 }

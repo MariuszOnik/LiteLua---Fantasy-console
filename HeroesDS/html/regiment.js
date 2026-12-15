@@ -331,6 +331,11 @@ class Regiment {
     const fighting = this.state === "fight" || this.state === "flee", marching = this.state === "march", pace = marching ? this.v : 0;
     let moving = 0;
     this.searched = false;
+    // of everybody only those near the regiment count below
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const a of men) { x0 = Math.min(x0, a.x); x1 = Math.max(x1, a.x); z0 = Math.min(z0, a.z); z1 = Math.max(z1, a.z); }
+    const by = gap + 0.5;
+    all = all.filter((b) => b.x > x0 - by && b.x < x1 + by && b.z > z0 - by && b.z < z1 + by);
     men.forEach((a, i) => {
       const held = Regiment.busy(a);
       const ox = fighting ? 0 : marching ? a.jx * gap * 0.35 * loose : a.jx * gap * 0.2 * loose, oz = fighting ? 0 : marching ? a.jz * gap * 0.35 * loose : a.jz * gap * 0.2 * loose;

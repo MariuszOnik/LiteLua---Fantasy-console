@@ -63,7 +63,7 @@ const GRID_FS = `#version 300 es
       ivec2 h = ivec2(int(n.x) + (int(n.y) - (int(n.y) & 1)) / 2, int(n.y));
       uint k = 0u;
       if (h.x >= 0 && h.y >= 0 && h.x < hexSize.x && h.y < hexSize.y) k = texelFetch(hexes, h, 0).r;
-      uint mark = k >> 4; k &= 15u;                      // paintHexes
+      uint mark = (k >> 4) & 7u, spell = k & 136u; k &= 7u;                      // paintHexes; 8: quicksand, 128: smoke
       if (k > 0u) {
         // distance in screen pixels to the nearest of the three pairs of sides
         vec2 m = p - vec2((n.x + n.y * 0.5) * hexGrid.z, n.y * hexGrid.w);
@@ -79,6 +79,8 @@ const GRID_FS = `#version 300 es
         if (k == 4u) over(vec3(0.1, 0.25, 1.0), 0.38);
         if (k == 5u) over(vec3(0.95, 0.1, 0.05), 0.42);
         }
+        if ((spell & 8u) != 0u) over(vec3(0.85, 0.62, 0.25) * (0.8 + 0.2 * sin(length(m) * 9.0)), 0.75);
+        if ((spell & 128u) != 0u) over(vec3(0.45, 0.45, 0.48), 0.7);
         if (mark == 1u) over(vec3(1.0, 0.93, 0.6), 0.24);
         if (mark == 2u) over(vec3(0.9, 0.1, 0.05), 0.4);
         if (mark == 3u) over(vec3(1.0, 0.5, 0.1), 0.45);

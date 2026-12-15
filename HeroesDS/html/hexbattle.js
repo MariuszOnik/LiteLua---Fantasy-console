@@ -100,6 +100,7 @@ class HexBoard {
 
 // Ranges in hexes instead of a way on the ground.
 class HexShots extends Shots {
+  loaded(r) { return !this.battle.under(r, "unshot") && super.loaded(r); }       // spells.js
   hexes(r, q) { return this.battle.board.far(r.hex, q.hex); }
   reach(r, a, b) {
     if (this.battle.mix.shooting === "h4") return 99;
@@ -109,7 +110,7 @@ class HexShots extends Shots {
   look(r, q) {
     const { board } = this.battle;
     if (!this.loaded(r) || !q.soldiers.length || this.battle.unseen(q, r.side)) return null;
-    if (this.battle.foesBeside(r.hex, r.side).length) return null;
+    if (this.battle.foesBeside(r.hex, r.side).length || this.battle.forbids(r, q)) return null;
     if (board.far(r.hex, q.hex) > this.reach(r, r.hex, q.hex)) return "far";
     return this.blocked(r, board.centre(r.hex), board.centre(q.hex)) ? "hill" : "ready";
   }
@@ -141,20 +142,26 @@ class HexBattle extends TurnBattle {
   lurkers(hex, side) { return this.foesBeside(hex, side).filter((q) => q.hidden); }
   // r's turn is over
   ended(r) {
+    this.wane(r);                                 // spells.js
     const hide = !this.loud && !r.routing && r.soldiers.length > 0 && this.hides(r) && !this.foesBeside(r.hex, r.side).length;
     if (hide && !r.hidden) { r.last = r.entered ?? r.hex; this.events.push({ kind: "tactic", r, name: "hide" }); }
     r.hidden = r.trap = hide; r.entered = null;
   }
   next() {
     if (this.current && !this.waited) this.ended(this.current);
+    // nobody left but those the other side has charmed: they come to
+    for (const side of [0, 1]) if (!this.standing(side).length) for (const q of this.regiments) if (q.own === side && q.soldiers.length) for (const k of [...q.charms.keys()]) if (SPELLS[k].rules) this.uncharm(q, k);
     this.waited = this.loud = false; this.found = null;
     super.next();
     const r = this.current, near = this.phase === "order" ? this.lurkers(r.hex, r.side) : [];
     if (near.length) { near.forEach((q) => this.reveal(q)); this.reachable = this.field(r); }
+    if (this.phase === "order") this.dawn(r);      // spells.js
   }
+  numb(r) { return this.under(r, "held"); }
   wait(r) { this.waited = true; const done = super.wait(r); this.waited = false; return done; }
   begin(phase) {
     super.begin(phase);
+    if (phase !== "flee") for (const k of [...(this.current.charms || new Map()).keys()]) if (SPELLS[k].safe) this.uncharm(this.current, k);       // out of the sanctuary
     if (phase !== "strike" && phase !== "shoot") return;
     const r = this.current, q = this.target, behind = phase === "strike" && r.creature.breath && this.beyond(r, q);
     this.loud = true; r.hidden = q.hidden = q.trap = false; r.lurk = 0;
@@ -167,8 +174,28 @@ class HexBattle extends TurnBattle {
     return this.standing(1 - r.side).map((q) => (q.hidden && this.board.far(r.hex, q.last) > 1 ? { hex: q.last } : q));
   }
 
+  // spells.js: what a blow does besides, whom a spell keeps alive or wakes
+  clash() { const r = this.current, q = this.target; r.taken = q.taken = 0; this.pair = { r, q, melee: true }; super.clash(); }
+  shootAt(r, q) { r.taken = q.taken = 0; this.pair = { r, q, melee: false }; super.shootAt(r, q); }
+  after() { const p = this.pair; this.pair = null; if (p) this.riders(p); super.after(); }
+  fall(b) {
+    const q = b.r, angel = q.charms && q.charms.get("guardian angel");
+    if (angel) {
+      b.hp = q.creature.hp;
+      if (--angel.power <= 0) this.uncharm(q, "guardian angel");
+      this.events.push({ kind: "tactic", r: q, name: "angel" });
+      return;
+    }
+    this.roused(q);
+    super.fall(b);
+  }
+  flinch(b, missile) { this.roused(b.r); super.flinch(b, missile); }
+  roused(q) { if (q.charms) for (const k of [...q.charms.keys()]) if (SPELLS[k].wakes) this.uncharm(q, k); }
+
   // ---- ground
   groundCost(r, hex) {
+    if (this.under(r, "treads")) return 1;
+    if (this.board.sand && this.board.sand.has(hex)) return 99;       // quicksand: one hex a turn
     const t = this.board.ground(hex);
     return HOME[r.creature.alignment] === t ? 1 : 1 + ((GROUND_COST[t] || 1) - 1) * HEXES.ground;
   }
@@ -232,7 +259,7 @@ class HexBattle extends TurnBattle {
 
   // the hexes to strike q from, with what each is worth, the best first
   seats(r, q) {
-    if (this.unseen(q, r.side)) return [];
+    if (this.unseen(q, r.side) || this.forbids(r, q)) return [];
     const reach = this.phase === "order" && r === this.current ? this.reachable : this.field(r);
     return this.board.around(q.hex).filter((i) => i === r.hex || reach.has(i)).map((hex) => this.judge(r, q, hex, reach.get(hex).steps)).sort((a, b) => b.all - a.all);
   }
@@ -376,6 +403,7 @@ class HexBattle extends TurnBattle {
   decide(alive, dt) {
     const r = this.current, q = this.target;
     if (this.phase === "cast") { this.casting(dt); return; }
+    if (this.phase === "held") { this.holding(dt); return; }
     if (this.phase !== "move" && this.phase !== "flee") { super.decide(alive, dt); return; }
     this.time += dt;
     if (this.phase === "move") {
@@ -401,9 +429,16 @@ class HexBattle extends TurnBattle {
     this.next();
   }
 
-  cover(q) { return this.board.kinds[q.hex] === HEX.forest ? HEXES.cover : 1; }
+  // r: who shoots; smoke on the way takes half
+  cover(q, r = null) { return (this.board.kinds[q.hex] === HEX.forest ? HEXES.cover : 1) * (r && this.smoky(r.hex, q.hex) ? 0.5 : 1); }
+  smoky(a, b) {
+    if (!this.board.smoke) return false;
+    const p = this.board.centre(a), q = this.board.centre(b), n = this.board.far(a, b) * 3;
+    for (let i = 0; i <= n; i++) if (this.board.smoke.has(this.board.at(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n))) return true;
+    return false;
+  }
   hurt(b, r, from, dmg, missile, more = 1, who = r.creature) {
-    super.hurt(b, r, from, dmg, missile, more * (missile ? this.cover(b.r) : 1), who);
+    super.hurt(b, r, from, dmg, missile, more * (missile ? this.cover(b.r, r) : 1), who);
   }
 
   // the computer's order: the best blow or shot there is, otherwise nearer

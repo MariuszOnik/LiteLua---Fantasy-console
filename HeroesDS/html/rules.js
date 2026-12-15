@@ -48,6 +48,8 @@ const H4 = {
     if (b.level === 4 && able(a, "giantslayer", ranged ? "ranged_giantslayer" : "melee_giantslayer")) base *= 2;
     let attack = fr(a.attack), defense = fr(Math.max(1, b.defense) * guard);
     if (!ranged && a.shy) attack = fr(attack * 0.5);
+    if (a.magic) attack = fr(attack * a.magic[ranged ? "ranged" : "melee"] * (b.level === 4 ? a.magic.slayer : 1));       // spells.js
+    if (b.magic && ranged) defense = fr(defense * b.magic.missiles);
     if (able(b, "insubstantial")) defense = fr(defense * 2);
     if (ranged && able(b, "skeletal")) defense = fr(defense * 2);
     const ratio = Math.max(fr(0.05), Math.min(20, fr(attack / defense)));
@@ -86,6 +88,8 @@ const H4 = {
   // the same abilities man by man, as one multiplier (breath: battle.js, breathe)
   passive(a, b, ranged) {
     let k = 1;
+    if (a.magic) k *= a.magic[ranged ? "ranged" : "melee"] * (b.level === 4 ? a.magic.slayer : 1);
+    if (b.magic && ranged) k /= b.magic.missiles;
     if (able(b, "insubstantial")) k /= 2;
     if (ranged && able(b, "skeletal")) k /= 2;
     if (b.level === 4 && able(a, "giantslayer", ranged ? "ranged_giantslayer" : "melee_giantslayer")) k *= 2;

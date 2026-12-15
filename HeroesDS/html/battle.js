@@ -286,7 +286,7 @@ class Battle {
     r.form();
   }
 
-  scare(r, n) { if (!r.creature.fearless) r.morale -= n * (this.leader(r) ? HERO.brave : 1); }
+  scare(r, n) { if (!r.creature.fearless) r.morale -= n * (this.leader(r) ? HERO.brave : 1) * (r.creature.nerve ?? 1); }
   cheer(r, n) { r.morale = Math.max(r.morale, Math.min(100 * (0.3 + 0.7 * r.soldiers.length / r.began), r.morale + n)); }
 
   // the regiment has had enough; its friends see it, and its foes
@@ -442,9 +442,14 @@ class Battle {
   }
   // what multiplies the damage of r, from a place, to b. who: the numbers of who strikes
   force(r, from, b, who = r.creature, missile = false) {
-    const q = b.r, k = this.bonus(r, missile) * q.fortune * who.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1));
+    const q = b.r, k = this.bonus(r, missile) * q.fortune * who.attack / (q.creature.defense * this.wall(q));
     return this.tactics ? k * (TACTICS[this.side(r, q)] || 1) * this.height(from, [b.x, b.z]) : k;
   }
+
+  // what defending multiplies the defence of q by
+  wall(q) { return q.guard ? BLOW.guard * ((q.creature.magic || {}).guard || 1) : 1; }
+  // what is left of a harm for q's men (spells.js); taken: in the exchange going on
+  soak(q, harm) { q.taken = (q.taken || 0) + harm; return harm; }
 
   // a man of r, from a place, has hit b
   hurt(b, r, from, [lo, hi], missile, more = 1, who = r.creature) {
@@ -456,7 +461,7 @@ class Battle {
     }
     if (able(q.creature, "block") && Math.random() < 0.3) return;
     more *= H4.passive(who, q.creature, missile) / (missile ? this.shots.divisor(r, q) : 1);
-    const harm = more * (lo + Math.random() * (hi - lo)) * this.force(r, from, b, who, missile);
+    const harm = this.soak(q, Math.min(b.hp, more * (lo + Math.random() * (hi - lo)) * this.force(r, from, b, who, missile)));
     // missiles fall on anybody: wounds spread over a regiment would kill nobody for long, so
     // one kills outright as often as its harm is a part of a life, or does nothing
     if (!missile) b.hp -= harm; else if (Math.random() * b.hp < harm) b.hp = 0;

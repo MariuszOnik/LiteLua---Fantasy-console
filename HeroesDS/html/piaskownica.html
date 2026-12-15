@@ -44,7 +44,13 @@
   .hero { display: flex; gap: 8px; align-items: center; background: #ecd9a0; border: 1px solid #c09a3a; border-radius: 3px; padding: 4px 8px; margin: 0 0 6px; font-size: 13px; flex-wrap: wrap; }
   .hero .icon { width: 52px; height: 52px; border-color: #b8902a; } .hero .icon img { width: 52px; height: 52px; } .hero select { padding: 2px 4px; font-size: 13px; }
   .hero input { width: 42px; font: 13px Georgia, serif; background: #fff8e0; border: 1px solid #b89a6a; } .hero button:not(.icon) { font-size: 12px; padding: 1px 7px; } .hero i { flex: 1; min-width: 150px; color: #5a4028; }
-  #error { color: #ffb0a0; padding: 20px; white-space: pre-wrap; }
+  .unit.heroCard { background: #f0deaa; border: 2px solid #b8902a; } .heroCard .icon { border-color: #b8902a; } .bio { max-height: 3.9em; overflow-y: auto; }
+  .numbers select { font-size: 12px; padding: 1px 3px; max-width: 130px; }
+  .spells { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; margin: 5px 0 2px; font-size: 12.5px; } .spells b { margin-right: 4px; } .spells img { width: 30px; height: 30px; border-radius: 3px; cursor: help; } .spells button { font-size: 12px; padding: 2px 8px; }
+  #magic { grid-column: 1 / 3; } .about { position: sticky; top: 0; align-self: start; font-size: 13px; } .about h3 { margin: 4px 0; display: flex; gap: 8px; align-items: center; } .about .numbers { grid-template-columns: 1fr; margin: 8px 0; }
+  .spell { width: 46px; height: 46px; padding: 0; position: relative; overflow: hidden; font-size: 9px; background: #2a1c10; color: #ead9b0; border: 2px solid #6b4a26; } .spell img { width: 42px; height: 42px; display: block; } .spell:hover { border-color: #ffd84a; }
+  .spell.off { filter: grayscale(0.9); opacity: 0.4; } .spell.on { outline: 3px solid #ffd84a; } .spell.edited { border-color: #d03a18; }
+  #spellTools { display: flex; gap: 6px; margin: 6px 0; align-items: center; } #error { color: #ffb0a0; padding: 20px; white-space: pre-wrap; }
 </style>
 </head>
 <body>
@@ -54,13 +60,14 @@
   <select id="map" title="mapa bitwy"></select>
   <select id="mode"><option value="heksy">na heksach</option><option value="tury">tury bez siatki</option><option value="zywo">na żywo</option></select>
   <button class="go" id="go">Do bitwy!</button></header>
-<main><section id="army0"></section><section id="army1"></section><section id="rules"></section></main>
+<main><section id="army0"></section><section id="army1"></section><section id="rules"></section><section id="magic"></section></main>
+<dialog id="spellPicker"><h2><span id="spellTitle"></span><button id="closeSpells">Gotowe</button></h2><div id="spellTools"></div><div class="pick"><div id="spellGrid"></div><div class="about" id="spellAbout"></div></div></dialog>
 <dialog id="picker"><h2><span>Wybierz jednostkę</span><button id="close">Zamknij</button></h2><div class="pick"><div id="all"></div><div id="about"></div></div></dialog>
 <dialog id="heroPicker"><h2><span>Wybierz bohatera</span><button id="closeHeroes">Zamknij</button></h2><div id="heroes"></div></dialog>
 <div id="error"></div>
 <script>
 // always the files as they are now: the plain server lets the browser keep old ones beside new
-for (const f of ["h4map.js", "regiment.js", "heroes.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js", "spells.js", "creatures.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`);
+for (const f of ["h4map.js", "regiment.js", "heroes.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js", "spelltable.js", "spells.js", "spellwords.js", "creatures.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`);
 </script>
 <script>
 "use strict";
@@ -69,7 +76,7 @@ const SIDE_NAMES = ["Fioletowi (ty)", "Zieloni (komputer)"];
 const REALMS = { life: "Życie", order: "Porządek", death: "Śmierć", chaos: "Chaos", nature: "Natura", might: "Moc" };
 const CLASSES = { knight: "rycerz", priest: "kapłan", lord: "lord", mage: "mag", death_knight: "czarny rycerz", necromancer: "nekromanta", thief: "złodziej", sorcerer: "czarnoksiężnik", archer: "łucznik", druid: "druid", barbarian: "barbarzyńca" };
 const HERO_DOES = { fighter: "bije razem z gwardią, pułki obok mocniej biją", archer: "strzela, pułki obok mocniej strzelają", mage: "nie walczy, rzuca czary" };
-let heroes = [];
+let heroes = [], words = {};
 let game, creatures, box, slot = null;            // slot: [army, index] the picker is open for
 
 // an element: el("div", { class, onclick, ... }, children...)
@@ -113,25 +120,45 @@ function numbers(r, redraw) {
     const label = el("label", {}, el("input", { type: "checkbox", checked: r.numbers[k], onchange(e) { r.numbers[k] = e.target.checked; mark(label, k); save(); } }), el("span", {}, name));
     mark(label, k); out.append(label);
   }
+  if (MAGIC.creatures[r.key]) out.append(spellRow(r.numbers.spells, MAGIC.creatures[r.key], capital(creatures[r.key].plural), (list) => { if (list) r.numbers.spells = list; else delete r.numbers.spells; save(); drawAll(); }));
   return out;
 }
 
-// the hero of a regiment: his portrait, what he is and how good
-function heroRow(side, r, again) {
-  const h = r.hero, n = heroNumbers(h.kind, h.level), img = el("img", { src: ICON("hero/" + h.id), alt: h.name });
-  const set = (k, v) => { h[k] = v; again(); };
-  return el("div", { class: "hero" }, el("button", { class: "icon", title: "Zmień bohatera", onclick: () => openHeroes(side, r) }, img), el("b", {}, h.name),
-    el("select", { onchange: (e) => set("kind", e.target.value) }, ...Object.entries(HERO_KINDS).filter(([k]) => k !== "mage" || h.alignment !== "might").map(([k, name]) => el("option", { value: k, selected: k === h.kind }, name))),
-    el("label", {}, "poziom ", el("input", { type: "number", min: 1, max: 30, value: h.level, onchange: (e) => set("level", Math.max(1, Math.min(30, Math.round(+e.target.value) || 1))) })),
-    el("i", {}, `${HERO_DOES[h.kind]} · życie ${n.hp}, obrażenia ${(n.shoot || n).dmg.join("–")}, atak i obrona ${n.attack}${h.kind === "mage" ? `, punkty czarów ${heroMana("mage", h.level)}` : ""}`),
-    el("button", { onclick() { delete r.hero; again(); } }, "bez bohatera"));
+// the hero's card: portrait, who he is, his guard, numbers, spells; without one, a button
+function heroCard(side, again) {
+  const army = box.armies[side], r = army.find((q) => q.hero);
+  if (!heroes.length) return "";
+  if (!r) return el("button", { style: "margin-bottom:8px", title: "Stanie w środku pierwszego pułku, a pułk będzie jego gwardią. Pułk można potem zmienić.", onclick: () => openHeroes(side, army[0]) }, "+ dodaj bohatera");
+  const h = r.hero, who = heroes.find((o) => o.id === h.id) || h, own = (h.numbers = h.numbers || {}), usual = heroUsual(h), grid = el("div", { class: "numbers" });
+  const choice = (name, now, options, set) => el("label", {}, el("span", {}, name), el("select", { onchange(e) { set(e.target.value); again(); } }, ...options.map(([v, label]) => el("option", { value: v, selected: String(v) === String(now) }, label))));
+  grid.append(choice("klasa", h.kind, Object.entries(HERO_KINDS).filter(([k]) => k !== "mage" || h.alignment !== "might"), (v) => { h.kind = v; h.numbers = {}; }),
+    el("label", {}, el("span", {}, "poziom"), el("input", { type: "number", min: 1, max: 30, value: h.level, onchange(e) { h.level = Math.max(1, Math.min(30, Math.round(+e.target.value) || 1)); again(); } })),
+    choice("gwardia", army.indexOf(r), army.map((q, i) => [i, `${i + 1}. ${creatures[q.key].plural}`]), (v) => { delete r.hero; army[v].hero = h; }));
+  for (const [k, name, min, max] of HERO_FIELDS) if (k in usual) {
+    const label = el("label", { title: `zwykle na tym poziomie: ${usual[k]}` }), mark = () => { label.className = k in own ? "changed" : ""; };
+    label.append(...(STAT_ICON[k] ? [el("img", { src: statIcon(k), alt: "" })] : []), el("span", {}, name), el("input", { type: "number", min, max, value: own[k] ?? usual[k], oninput(e) {
+      const v = Math.max(min, Math.min(max, Math.round(+e.target.value)));
+      if (e.target.value === "" || !Number.isFinite(v)) return;
+      if (v === usual[k]) delete own[k]; else own[k] = v;
+      mark(); save();
+    }, onchange(e) { e.target.value = own[k] ?? usual[k]; } }));
+    mark(); grid.append(label);
+  }
+  const face = el("img", { src: ICON("hero/" + h.id), alt: h.name });
+  return el("div", { class: "unit heroCard" }, el("button", { class: "icon", title: "Zmień bohatera", onclick: () => openHeroes(side, r) }, face), el("div", {},
+    el("h3", {}, h.name, el("small", {}, `bohater, ${CLASSES[who.class] || HERO_KINDS[h.kind]}, ${REALMS[h.alignment]}`),
+      el("button", { title: "Przywróć liczby i czary, jakie ma na tym poziomie", onclick() { h.numbers = {}; delete h.spells; again(); } }, "jak w grze"),
+      el("button", { onclick() { delete r.hero; again(); } }, "usuń")),
+    el("p", { class: "bio" }, `${capital(HERO_DOES[h.kind])}. ${who.bio || ""}`), grid,
+    h.kind === "mage" ? spellRow(h.spells, schoolSpells(h.alignment, h.level), h.name, (list) => { if (list) h.spells = list; else delete h.spells; save(); drawAll(); }) : null));
 }
 function openHeroes(side, r) {
   $("heroes").replaceChildren(...Object.entries(REALMS).flatMap(([realm, name]) => [el("div", { class: "kind" }, name),
     el("div", { class: "grid" }, ...heroes.filter((h) => h.alignment === realm).map((h) => el("button", { class: "icon", title: `${h.name}, ${CLASSES[h.class] || h.class}\n\n${h.bio}`, onclick() {
       // a small guard, when he comes new to a large regiment
       if (!r.hero) r.numbers.count = Math.min(12, r.numbers.count);
-      r.hero = { id: h.id, name: h.name, female: h.female, alignment: h.alignment, kind: h.kind, level: r.hero ? r.hero.level : 5 };
+      const was = r.hero || {};
+      r.hero = { id: h.id, name: h.name, female: h.female, alignment: h.alignment, kind: h.kind, level: was.level || 5, class: h.class, bio: h.bio };
       $("heroPicker").close(); save(); drawArmy(side);
     } }, el("img", { src: ICON("hero/" + h.id), alt: h.name, loading: "lazy" }))))]));
   $("heroPicker").showModal();
@@ -139,15 +166,14 @@ function openHeroes(side, r) {
 
 function drawArmy(side) {
   const army = box.armies[side], root = $("army" + side), again = () => { save(); drawArmy(side); };
-  root.replaceChildren(el("h2", {}, SIDE_NAMES[side]), ...army.map((r, i) => {
+  root.replaceChildren(el("h2", {}, SIDE_NAMES[side]), heroCard(side, again), ...army.map((r, i) => {
     const c = creatures[r.key];
     return el("div", { class: "unit" }, icon(r.key, { title: "Zmień jednostkę", onclick: () => openPicker(side, i) }), el("div", {},
       el("h3", {}, capital(c.plural), el("small", {}, `${REALMS[c.alignment] || c.alignment}, poziom ${c.level}`),
         el("button", { title: "Przywróć liczby z gry", onclick() { r.numbers = gameNumbers(c); again(); } }, "jak w grze"),
-        heroes.length && !army.some((q) => q.hero) ? el("button", { title: "Bohater stanie w środku tego pułku, a pułk będzie jego gwardią", onclick: () => openHeroes(side, r) }, "+ bohater") : null,
         army.length < 4 ? el("button", { onclick() { army.splice(i + 1, 0, { key: r.key, numbers: { ...r.numbers } }); again(); } }, "powiel") : null,
         army.length > 1 ? el("button", { onclick() { army.splice(i, 1); again(); } }, "usuń") : null),
-      r.hero ? heroRow(side, r, again) : null, el("p", {}, c.long || c.short), tags(c), numbers(r)));
+      r.hero ? el("p", {}, el("b", {}, `Gwardia: ${r.hero.name} stoi w tym pułku.`)) : null, el("p", {}, c.long || c.short), tags(c), numbers(r)));
   }), army.length < 4 ? el("button", { onclick: () => openPicker(side, army.length) }, "+ dodaj pułk") : "");
 }
 
@@ -166,15 +192,15 @@ function drawSets() {
 function takeMix(name) {
   const m = allMixes()[name];
   if (!m) return;
-  box.options = mixOf(m.options); box.rules = { ...m.rules }; box.mix = name;
-  drawRules();
+  box.options = mixOf(m.options); box.rules = { ...m.rules }; box.spells = JSON.parse(JSON.stringify(m.spells || {})); box.mix = name;
+  setSpells(box.spells); drawRules(); drawMagic();
 }
 function storeMix() {
   const name = (prompt("Nazwa miksu:", box.mix && !MIXES[box.mix] ? box.mix : "Mój miks") || "").trim(), all = savedMixes();
   if (!name) return;
   if (MIXES[name]) { alert("To nazwa gotowego zestawu, wybierz inną."); return; }
   if (all[name] && !confirm(`Miks „${name}” już jest. Zastąpić go?`)) return;
-  all[name] = { options: { ...box.options }, rules: { ...box.rules } };
+  all[name] = { options: { ...box.options }, rules: { ...box.rules }, spells: JSON.parse(JSON.stringify(box.spells)) };
   localStorage.setItem(SAVED_MIXES, JSON.stringify(all)); box.mix = name;
   drawRules();
 }
@@ -202,6 +228,70 @@ function drawRules() {
   drawSets();
 }
 
+// ---- spells
+function spellIcon(k, props = {}) {
+  const img = el("img", { src: SPELL_ICON(k), alt: "", loading: "lazy" });
+  img.onerror = () => img.replaceWith(words[k].name);
+  return el("button", { title: words[k].name, ...props, class: `spell ${props.class || ""} ${box.spells[k] ? "edited" : ""}` }, img);
+}
+const spellTitle = (k) => `${words[k].name} (${SPELLS[k].cost} pkt, ${SCHOOLS[SPELLS[k].school]} ${SPELLS[k].level})\n${spellWords(k)}`;
+// what somebody casts: own = the list chosen, or none: the usual; set(list or null)
+function spellRow(own, usual, name, set) {
+  const list = (own || usual).slice().sort(byBook);
+  return el("div", { class: "spells", style: "grid-column: 1 / -1" }, el("b", { class: own ? "changed" : "" }, `Czary (${list.length}):`),
+    ...list.map((k) => { const img = el("img", { src: SPELL_ICON(k), alt: words[k].name, title: spellTitle(k) }); img.onerror = () => img.replaceWith(words[k].name); return img; }),
+    el("button", { onclick: () => openSpells(own, usual, name, set) }, "zmień czary…"));
+}
+// all the spells by school and level; make(k): the button of one
+function spellBook(make) {
+  return Object.entries(SCHOOLS).flatMap(([school, name]) => [el("div", { class: "kind" }, name), el("div", { class: "grid" }, ...Object.keys(SPELLS).filter((k) => SPELLS[k].school === school).sort(byBook).map(make))]);
+}
+function aboutSpell(k, fields = false) {
+  const s = SPELLS[k], g = GAME_SPELLS[k], out = [el("h3", {}, el("img", { src: SPELL_ICON(k), alt: "", style: "width:52px" }), words[k].name), el("div", {}, `${SCHOOLS[s.school]}, poziom ${s.level}, koszt ${s.cost}${g.item ? " · w grze tylko z mikstur i przedmiotów" : ""}`),
+    el("p", {}, el("b", {}, "Tutaj: "), `cel: ${SPELL_ON[s.on]}. ${capital(spellWords(k))}.`), el("p", {}, el("b", {}, "W Heroes IV: "), words[k].help)];
+  if (!fields) return out;
+  const grid = el("div", { class: "numbers" }), text = out[2];
+  for (const [f, name, min, max] of SPELL_FIELDS) if (f in g) {
+    const label = el("label", { title: `w grze: ${g[f]}` }), mark = () => { label.className = box.spells[k] && f in box.spells[k] ? "changed" : ""; };
+    label.append(el("span", {}, name), el("input", { type: "number", min, max, value: s[f], oninput(e) {
+      const v = Math.max(min, Math.min(max, Math.round(+e.target.value))), own = { ...(box.spells[k] || {}) };
+      if (e.target.value === "" || !Number.isFinite(v)) return;
+      if (v === g[f]) delete own[f]; else own[f] = v;
+      if (Object.keys(own).length) box.spells[k] = own; else delete box.spells[k];
+      setSpells(box.spells); mark(); drawSets();
+      text.replaceChildren(el("b", {}, "Tutaj: "), `cel: ${SPELL_ON[SPELLS[k].on]}. ${capital(spellWords(k))}.`);
+      const b = document.querySelector("#magic .spell.on"); if (b) b.classList.toggle("edited", !!box.spells[k]);
+    }, onchange() { drawArmy(0); drawArmy(1); drawMagic(); } }));
+    mark(); grid.append(label);
+  }
+  out.push(grid);
+  if (g.all) out.push(el("p", {}, `Reszta tak jak w czarze ${words[g.all].name}.`));
+  if (box.spells[k]) out.push(el("button", { onclick() { delete box.spells[k]; setSpells(box.spells); drawAll(); } }, "jak w grze"));
+  return out;
+}
+function openSpells(own, usual, name, set) {
+  let list = new Set(own || usual);
+  const draw = () => {
+    $("spellTitle").textContent = `Czary: ${name} (${list.size})`;
+    $("spellGrid").replaceChildren(...spellBook((k) => spellIcon(k, { class: list.has(k) ? "" : "off", onmouseenter: () => $("spellAbout").replaceChildren(...aboutSpell(k)),
+      onclick(e) { if (list.has(k)) list.delete(k); else list.add(k); e.currentTarget.classList.toggle("off", !list.has(k)); $("spellTitle").textContent = `Czary: ${name} (${list.size})`; store(); } })));
+  };
+  const store = () => { const same = list.size === usual.length && usual.every((k) => list.has(k)); changed = same ? null : [...list]; };
+  let changed = own || null;
+  const all = (keys) => () => { list = new Set(keys); store(); draw(); };
+  $("spellTools").replaceChildren("Kliknij czar, aby go dać albo zabrać.", el("button", { onclick: all(usual) }, "jak w grze"), el("button", { onclick: all(Object.keys(SPELLS)) }, "wszystkie"), el("button", { onclick: all([]) }, "żadnych"));
+  $("spellAbout").replaceChildren("Najedź na czar, aby zobaczyć, co robi.");
+  $("spellPicker").onclose = () => set(changed);
+  draw(); $("spellPicker").showModal();
+}
+let editing = "fireball";
+function drawMagic() {
+  const about = el("div", { class: "about" }, ...aboutSpell(editing, true)), n = Object.keys(box.spells).length;
+  $("magic").replaceChildren(el("h2", {}, "Czary"), el("div", { class: "spells" }, el("b", {}, n ? `Zmienione czary: ${n} (czerwona ramka)` : "Wszystkie czary jak w Heroes IV."), "Kliknij czar, aby zmienić jego liczby. Zmiany zapisują się razem z miksem zasad.",
+    n ? el("button", { onclick() { if (!confirm("Przywrócić wszystkie czary jak w grze?")) return; box.spells = {}; setSpells(); drawAll(); } }, "wszystkie jak w grze") : null),
+    el("div", { class: "pick" }, el("div", {}, ...spellBook((k) => spellIcon(k, { class: k === editing ? "on" : "", onclick() { editing = k; drawMagic(); } }))), about));
+}
+
 function openPicker(side, i) {
   slot = [side, i];
   $("all").replaceChildren(...Object.entries(REALMS).flatMap(([realm, name]) => [
@@ -224,15 +314,18 @@ function choose(key) {
   $("picker").close(); save(); drawArmy(side);
 }
 
-const drawAll = () => { drawArmy(0); drawArmy(1); drawRules(); };
+const drawAll = () => { drawArmy(0); drawArmy(1); drawRules(); drawMagic(); };
 (async () => {
   const res = await fetch("data/creatures.json", { cache: "no-store" });
   if (!res.ok) throw new Error("Brak danych jednostek — uruchom tools/make_web_creatures.py i tools/make_web_units.py");
   game = await res.json(); creatures = game.creatures;
   for (const k of Object.keys(creatures)) if (!REALMS[creatures[k].alignment]) creatures[k].alignment = "might";
-  box = loadSandbox(creatures);
+  box = loadSandbox(creatures); setSpells(box.spells);
+  words = await fetch("data/spells.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : {})).then((j) => j.words || {}).catch(() => ({}));       // tools/make_web_spells.py
+  for (const k in SPELLS) words[k] = words[k] || { name: k, help: "" };
   heroes = await fetch("data/heroes.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);       // tools/make_web_heroes.py
   $("closeHeroes").onclick = () => $("heroPicker").close();
+  $("closeSpells").onclick = () => $("spellPicker").close();
   $("close").onclick = () => $("picker").close();
   $("swap").onclick = () => { box.armies.reverse(); save(); drawAll(); };
   $("reset").onclick = () => { for (const a of box.armies) for (const r of a) r.numbers = gameNumbers(creatures[r.key]); save(); drawAll(); };

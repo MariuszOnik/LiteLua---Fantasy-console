@@ -88,11 +88,21 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   dowodzi. Cios z boku, od tyłu albo z zasadzki w 20% trafia jego. Do 2 heksów własne pułki tracą 30% mniej morale
   i biją/strzelają o 2% za poziom mocniej. Bez gwardii albo przy życiu 0 ucieka z pola (`battle.gone`, dla kampanii),
   armia traci 20 morale. Wybór w piaskownicy (jeden na armię). Dane: `tools/make_web_heroes.py`, `make_web_units.py <Data> heroes`.
-- **Czary** (`html/spells.js`, tylko heksy; kroki 2 i 3 z 3 gotowe): bohater mag zna sześć (Kula ognia, Błyskawica, Spowolnienie,
-  Przyspieszenie, Błogosławieństwo, Uzdrowienie), istoty czarujące swoje z gry: mag Pięść, dżin i żywiołak wody Lodowy pocisk
-  i Spowolnienie, smok czarodziejski Kulę i Błyskawicę, czarownica Spowolnienie. Rzut zastępuje ruch i atak, zasięg 6 heksów,
-  wróg obok nie pozwala, punkty na całą bitwę. Siła i koszty z H4. Komputer waży czary w `bestSpell`. Dane i animacje:
-  `tools/make_web_spells.py`. Brakuje: reszty czarów istot (Klątwa, Trucizna, Rozmycie, Implozja…), magicznego lustra.
+- **Czary** (tylko heksy): wszystkie 170 bitewnych z Heroes IV. `html/spelltable.js` to tabela, jedna linia na czar (koszt,
+  siła, kogo dotyczy, co zostawia; opis pól w nagłówku), `html/spells.js` ją wykonuje, `html/spellwords.js` robi z niej polski
+  opis. Mag zna czary swojej szkoły do poziomu biegłości (1 + połowa poziomu, najwyżej 5); bez mikstur i przedmiotów.
+  Istoty czarujące: `MAGIC.creatures`. Rzut zastępuje ruch i atak, zasięg 6 heksów, wróg obok nie pozwala, punkty na całą bitwę.
+  Trwające czary leżą w `regiment.charms` (Map: siła, tury, kto); liczby jednostki zawsze liczone od nowa z `r.plain` (`renumber`).
+  Przywołani (`battle.recruit`, obrazki doczytują się w trakcie) ruszają w następnej rundzie. Komputer waży czary w `bestSpell`;
+  nie używa teleportacji, przemieszczenia, męczennika, poświęcenia, piasków i dymu.
+  Tą samą drogą działają umiejętności po ciosie (`riders`): trucizna, wampiryzm, ognista tarcza, osłabienie, starzenie, klątwa,
+  ogłuszenie, oślepienie, zamrożenie, błyskawica; oraz regeneracja, lustro, odrodzenie feniksa.
+  Dane i animacje: `tools/make_web_spells.py` (czary rysowane w grze kodem dostają podobny obrazek: `LIKE`).
+  W piaskownicy: liczby każdego czaru (`box.spells`, zapis z miksem), czary każdego maga i istoty.
+- **Karta bohatera** w piaskownicy jak karta jednostki: portret, opis, klasa, poziom, gwardia, liczby (`hero.numbers`), czary.
+  W bitwie portret, życie i punkty czarów na pasku rozkazów.
+- **Zostało z umiejętności**: hydra, cerber, pożeranie, oplątanie (modliszka), hipnoza (syrena), panika, kamienne spojrzenie,
+  losowa klątwa, kradzież many, uderz i wróć, obszar cyklopa, teleport istot.
 - **Odwet po zaskoczeniu** (`TACTICS.backFlank/backRear`): uderzony z boku oddaje ×0,75, od tyłu ×0,5 (suwaki).
 - **Las i zasadzka** (`hexbattle.js`, zasada `ambush`): bandyci (przełącznik „kryje się w lesie”; od 15.12 tylko oni, decyzja Mańka) po turze skończonej w lesie bez wroga obok są niewidoczni
   (`hidden`; wróg zna tylko `last`, znak „?”). Cios albo strzał z ukrycia (`trap`): ×1,5, −15 morale, bez odwetu. Kto
@@ -103,7 +113,7 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
 - **Drzewa, kłody i kamienie w lesie nie blokują** (`H4Map.soft`): przedtem na środku większości leśnych heksów stało
   drzewo i pułk nie mógł wejść. Las tylko kosztuje (2 pkt, w ruchu swobodnym tempo ×0,8). Drzewa przed pułkiem są
   półprzezroczyste (`fading`).
-- **Dalej (Maniek)**: czary maga i dżina (bez bohatera); potem 7 pułków na stronę; bohater.
+- **Dalej (Maniek)**: 7 pułków na stronę; własny edytor terenu; reszta umiejętności.
 - **Odgłosy**: do wyboru jeden na oddział (domyślnie), każdy żołnierz albo bez. Gra nie ma pliku z ogólnym
   zgiełkiem bitwy (szukane po nazwach); są fanfary (początek, wygrana, przegrana) i 6 utworów (suwak).
 - **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem

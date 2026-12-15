@@ -29,8 +29,14 @@ button:disabled { opacity: 0.45; cursor: default; }
        padding: 4px 8px; font-size: 13px; white-space: nowrap; }
 #acts { display: flex; gap: 4px; padding-right: 8px; border-right: 1px solid #b89a6a; }
 #actSpell { background: #5a3f8c; color: #f5e8ff; } #actSpell.on { background: #2f1d55; }
-#spells { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); display: none; gap: 6px; align-items: center; background: #ead9b0; border: 3px solid #5a3f8c; border-radius: 3px; padding: 5px 10px; }
-#spells b { width: 70px; text-align: center; font-size: 13px; } #spells button { width: 100px; padding: 3px 2px; margin: 0; display: grid; justify-items: center; gap: 1px; font-size: 12px; } #spells img { width: 42px; height: 42px; } #spells i { font-size: 11px; opacity: 0.8; }
+#spells { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); display: none; width: min(760px, 70vw); box-sizing: border-box; background: #ead9b0; border: 3px solid #5a3f8c; border-radius: 3px; padding: 6px 10px; }
+#spellList { display: flex; flex-wrap: wrap; gap: 4px; max-height: 34vh; overflow-y: auto; } #spellList h4 { flex-basis: 100%; margin: 2px 0 0; font-size: 12px; color: #5a3f8c; border-bottom: 1px solid #b89a6a; }
+#spellList button { position: relative; width: 50px; height: 50px; padding: 1px; margin: 0; overflow: hidden; font-size: 9px; line-height: 1; } #spellList img { width: 46px; height: 46px; display: block; }
+#spellList i { position: absolute; right: 1px; bottom: 1px; background: #1c1208d0; color: #ffe9a0; font: bold 11px Georgia, serif; padding: 0 3px; border-radius: 2px; } #spellList button.on { outline: 3px solid #ffd84a; }
+.spellOne { display: flex; gap: 10px; align-items: center; } .spellOne img { width: 46px; height: 46px; } .spellOne #spellAbout { flex: 1; border: 0; margin: 0; padding: 0; } .spellOne button { width: auto; white-space: nowrap; }
+#spellAbout { border-top: 1px solid #b89a6a; margin-top: 6px; padding-top: 4px; font-size: 13px; min-height: 34px; }
+.badge { display: inline-flex; gap: 6px; align-items: center; vertical-align: middle; margin-left: 10px; font-size: 12px; line-height: 1.15; } .badge > span { display: grid; min-width: 90px; } .badge s { display: block; height: 5px; background: #1c1208; text-decoration: none; } .badge u { display: block; height: 5px; }
+#order .badge img { height: 46px; margin: 0; border: 2px solid #c09a3a; border-radius: 3px; } #tip .wide { display: block; white-space: normal; width: 300px; }
 .who label { flex: 1; min-width: 0; }
 select { font: 13px Georgia, serif; width: 100%; background: #f5e8c8; border: 1px solid #6b4a26; }
 #order img { height: 34px; vertical-align: middle; margin-right: 8px; }
