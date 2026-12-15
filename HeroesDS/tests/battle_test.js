@@ -4,11 +4,11 @@
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
 const html = path.join(__dirname, "..", "html");
 const ctx = vm.createContext({ console, Math });
-for (const f of ["h4map.js", "regiment.js", "shots.js", "battle.js", "turns.js"]) vm.runInContext(fs.readFileSync(path.join(html, f), "utf8"), ctx);
-const { H4Map, NavGrid, Regiment, Battle, TurnBattle } = vm.runInContext("({ H4Map, NavGrid, Regiment, Battle, TurnBattle })", ctx);
+for (const f of ["h4map.js", "regiment.js", "shots.js", "battle.js", "turns.js", "hexbattle.js"]) vm.runInContext(fs.readFileSync(path.join(html, f), "utf8"), ctx);
+const { H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth } = vm.runInContext("({ H4Map, NavGrid, Regiment, Battle, TurnBattle, HexGrid, HexBoard, HexBattle, HEX, HEX_WAYS, HEXES, hexFiles, hexWidth })", ctx);
 
-function meadow(closed) {
-  const size = 48, mid = 23.5, order = [], corners = new Set();
+function meadow(closed, size = 48) {
+  const mid = (size - 1) / 2, order = [], corners = new Set();
   for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (Math.abs(r - mid) + Math.abs(c - mid) <= size / 2) order.push([r, c]);
   for (const [r, c] of order) for (const a of [0, 1]) for (const b of [0, 1]) corners.add((r + a) * 1000 + c + b);
   return new H4Map({ size, cells: order.flatMap(() => [1, 0, 0]), overlays: [], roads: [], objects: [], pictures: {},
@@ -166,5 +166,67 @@ if (process.argv.length > 3) {
   for (let k = 0; k < 60 * 12; k++) { b.update(1 / 60); for (const e of b.events) if (e.r === r && e.kind === "tactic") seen.push(e.name); if (k === 180) assert(b.centre(r)[0] < x - 2, "does not run"); }
   assert.deepStrictEqual(seen, ["rout", "rally"]);
   assert(!r.routing && r.soldiers.length > 20);
+}
+// ---- on hexes
+function hexes(army, closed = () => false, height = null) {
+  const map = meadow(closed, 100), size = 0.4;
+  if (height) map.heightAt = height;
+  const nav = new NavGrid(map), grid = new HexGrid(map, hexWidth(40, size));
+  const board = HexBoard.choose(nav, grid, 10, 7, 50, 50), b = new HexBattle(nav, board, true);
+  for (const [side, kind, x, y, dir, count] of army) {
+    const hex = board.index(x, y), look = { count: count || 30, files: hexFiles(count || 30), size, pace: 1, loose: 1 };
+    b.put(new Regiment(nav, ...board.centre(hex), look, HEX_WAYS[dir]), side, kind, hex, dir);
+  }
+  b.update(1 / 60);
+  return b;
+}
+{ // sides, reach, the hex before a foe, seats
+  const b = hexes([[0, "pikeman", 2, 3, 0], [1, "orc", 5, 3, 3], [0, "crossbowman", 0, 3, 0]]), [p, o, c] = b.regiments, { board } = b;
+  for (let d = 0; d < 6; d++) {
+    const n = board.next(o.hex, d);
+    assert.strictEqual(board.dir(o.hex, n), d); assert.strictEqual(board.far(o.hex, n), 1);
+    assert.strictEqual(b.sideOf(n, o), ["rear", "flank", "front", "front", "front", "flank"][d]);
+  }
+  assert.strictEqual(b.current, p);
+  for (const [i, h] of b.reachable) assert(h.cost <= HEXES.move && (i === p.hex || !b.at(i)));
+  assert(!b.reachable.has(board.next(o.hex, 0)), "walked through the front to the rear");
+  const s = b.seats(p, o);
+  assert(s.length >= 2 && s.every((q) => q.side === "front"));
+  assert.strictEqual(b.shots.look(c, o), "ready");
+  assert(!b.march(p, ...board.centre(o.hex)), "onto a foe");
+  assert(b.attack(p, o, s[1].hex));
+  for (let k = 0; k < 60 * 40 && b.current === p; k++) b.update(1 / 60);
+  assert.strictEqual(p.hex, s[1].hex);
+  assert(b.fallen.length > 0, "nobody fell");
+  assert.strictEqual(b.shots.look(o, c), null, "shoots with a foe beside");
+}
+{ // further from a hill
+  const b = hexes([[0, "crossbowman", 1, 3, 0], [1, "orc", 8, 3, 3]]), [c, o] = b.regiments, h = b.board.height;
+  assert.strictEqual(b.shots.look(c, o), "far");
+  b.board.height = (i) => (i === c.hex ? 70 : h.call(b.board, i));
+  assert.strictEqual(b.shots.reach(c, c.hex, o.hex), 7);
+  assert.strictEqual(b.shots.look(c, o), "ready");
+}
+{ // whole battles by the computer on both sides
+  const won = [0, 0]; let rounds = 0, time = 0, fled = 0;
+  for (let i = 0; i < 8; i++) {
+    const b = hexes([[0, "pikeman", 2, 1, 0], [0, "pikeman", 2, 4, 0], [0, "crossbowman", 1, 3, 0],
+      [1, "orc", 8, 1, 3, 40], [1, "orc", 8, 3, 3, 40], [1, "orc", 8, 5, 3, 40]], (r, c) => Math.hypot(r - 50, c - 50) < 3);
+    for (const r of b.regiments) r.alone = r.side === 1 || r.kind === "crossbowman";
+    let s = 0;
+    for (; s < 2500 && b.phase !== "over"; s += 1 / 60) {
+      if (b.phase === "order" && !b.current.side) b.think(b.current);
+      b.update(1 / 60);
+      const at = b.regiments.filter((r) => r.soldiers.length).map((r) => r.hex);
+      assert.strictEqual(new Set(at).size, at.length, "two in a hex");
+      if (b.phase === "order") for (const r of b.regiments) if (r.soldiers.length && r.state === "stand") {
+        const c = b.centre(r), m = b.board.centre(r.hex);
+        assert(Math.hypot(c[0] - m[0], c[1] - m[1]) < 1, "not in its hex");
+      }
+    }
+    assert.strictEqual(b.phase, "over", "no end");
+    won[b.standing(0).length ? 0 : 1]++; rounds += b.round / 8; time += s / 8; fled += b.fled / 8;
+  }
+  console.log(`hexes: people ${won[0]} : ${won[1]} orcs, ${rounds.toFixed(1)} rounds, ${time.toFixed(0)} s, fled ${fled.toFixed(0)}`);
 }
 console.log("ok");

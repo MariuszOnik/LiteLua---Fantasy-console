@@ -28,9 +28,12 @@ class Shots {
     let d = Infinity;
     for (const b of q.soldiers) d = Math.min(d, Math.hypot(b.x - from[0], b.z - from[1]));
     if (d > this.range(r, from, to)) return "far";
+    return this.blocked(r, from, to) ? "hill" : "ready";
+  }
+  blocked(r, from, to) {
     const way = this.path(r, from, to);
-    for (let i = 2; i < 12; i++) { const [x, h, z] = this.at(way, i / 12); if (h < this.map.heightAt(x, z)) return "hill"; }
-    return "ready";
+    for (let i = 2; i < 12; i++) { const [x, h, z] = this.at(way, i / 12); if (h < this.map.heightAt(x, z)) return true; }
+    return false;
   }
 
   path(r, from, to) {

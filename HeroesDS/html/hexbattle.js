@@ -1,0 +1,330 @@
+// The battle in turns on hexes (html/starcie.html, mode "hexes"): one regiment, one hex, its
+// front to one of the six sides. The three hexes before it are its front, the two behind them
+// its flanks, the last one its rear. The men still walk, strike and shoot one by one
+// (battle.js); the hexes say who may go where, and from where he strikes.
+//
+// - rough ground, forest and a steep climb cost a point more; who steps before a foe stops;
+// - a run of two hexes is a charge; pikes that did not move stop one from the front;
+// - the struck regiment strikes back once a round, then turns to face who struck it;
+// - a shooter with a foe beside it cannot shoot; forest covers from missiles.
+"use strict";
+
+const HEXES = {
+  move: 3, flight: 4, steep: 30,                  // points a turn; H4 height units between two middles
+  run: 2,                                         // hexes to a charge
+  shoot: { crossbowman: 5, orc: 2 },
+  higher: 25, highest: 60,                        // one and two hexes further from so much higher
+  cover: 0.6,                                     // of a missile's harm in a forest
+};
+// neighbours by the side: e, se, sw, w, nw, ne -- [even row, odd row]
+const HEX_STEPS = [[[1, 0], [1, 0]], [[0, 1], [1, 1]], [[-1, 1], [0, 1]], [[-1, 0], [-1, 0]], [[-1, -1], [0, -1]], [[0, -1], [1, -1]]];
+const HEX_WAYS = [0, 1, 2, 3, 4, 5].map((d) => {  // the same as vectors on the ground
+  const u = Math.cos(d * Math.PI / 3), v = Math.sin(d * Math.PI / 3);
+  return [(v + u) / Math.SQRT2, (v - u) / Math.SQRT2];
+});
+const hexFiles = (count) => Math.max(3, Math.ceil(Math.sqrt(count * 1.5)));
+const hexWidth = (count, size) => size * (hexFiles(count) * 1.3 + 0.6);
+
+// A piece of the hex grid, cols x rows, where a battle is fought. Hexes are numbered y * grid.cols + x.
+class HexBoard {
+  constructor(nav, grid, x0, y0, cols, rows) {
+    Object.assign(this, { nav, grid, x0, y0, cols, rows });
+    this.kinds = new Uint8Array(grid.kinds.length);
+    for (let y = y0; y < y0 + rows; y++) for (let x = x0; x < x0 + cols; x++) this.kinds[y * grid.cols + x] = grid.kinds[y * grid.cols + x];
+  }
+
+  // the place near (wx, wz) with a few obstacles but both ends free
+  static choose(nav, grid, cols, rows, wx, wz) {
+    const here = grid.find(wx, wz) || [grid.cols >> 1, grid.rows >> 1];
+    let best = null;
+    for (let y0 = 0; y0 + rows <= grid.rows; y0++) for (let x0 = 0; x0 + cols <= grid.cols; x0++) {
+      const far = Math.hypot(x0 + cols / 2 - here[0], y0 + rows / 2 - here[1]);
+      if (far > 12) continue;
+      let shut = 0, bad = far * 0.5;
+      for (let y = y0; y < y0 + rows; y++) for (let x = x0; x < x0 + cols; x++) {
+        const k = grid.kinds[y * grid.cols + x], closed = k === HEX.water || k === HEX.blocked;
+        if (k === HEX.out) bad += 5;
+        if (closed) { shut++; if (x < x0 + 3 || x >= x0 + cols - 2) bad += 3; }
+      }
+      bad += Math.abs(shut - 6) * 0.6;
+      if (!best || bad < best.bad) best = { bad, x0, y0 };
+    }
+    if (!best) throw new Error("Na tej mapie nie ma miejsca na heksy tej wielkości.");
+    return new HexBoard(nav, grid, best.x0, best.y0, cols, rows);
+  }
+
+  index(x, y) { return (this.y0 + y) * this.grid.cols + this.x0 + x; }
+  xy(i) { return [i % this.grid.cols, Math.floor(i / this.grid.cols)]; }
+  centre(i) { return this.grid.centre(...this.xy(i)); }
+  height(i) { return this.nav.map.heightAt(...this.centre(i)); }
+  at(wx, wz) { const h = this.grid.find(wx, wz), i = h && h[1] * this.grid.cols + h[0]; return h && this.kinds[i] ? i : -1; }
+  open(i) {
+    if (!(this.kinds[i] >= HEX.open && this.kinds[i] <= HEX.forest)) return false;
+    return this.nav.room(...this.centre(i)) > 0.3;
+  }
+
+  next(i, dir) {
+    const [x, y] = this.xy(i), [dx, dy] = HEX_STEPS[(dir + 6) % 6][y & 1], X = x + dx, Y = y + dy;
+    return X < this.x0 || Y < this.y0 || X >= this.x0 + this.cols || Y >= this.y0 + this.rows ? -1 : Y * this.grid.cols + X;
+  }
+  around(i) { return [0, 1, 2, 3, 4, 5].map((d) => this.next(i, d)).filter((j) => j >= 0); }
+
+  far(a, b) {
+    const [x, y] = this.xy(a), [u, w] = this.xy(b);
+    const q = x - (y - (y & 1)) / 2 - (u - (w - (w & 1)) / 2), r = y - w;
+    return (Math.abs(q) + Math.abs(r) + Math.abs(q + r)) / 2;
+  }
+  // the side (0-5) of a that looks at b
+  dir(a, b) {
+    const p = this.centre(a), q = this.centre(b), dx = q[0] - p[0], dz = q[1] - p[1];
+    const t = Math.atan2((dx + dz) / Math.SQRT2, (dx - dz) / Math.SQRT2);
+    return (Math.round(t / (Math.PI / 3)) + 6) % 6;
+  }
+}
+
+// Ranges in hexes instead of a way on the ground.
+class HexShots extends Shots {
+  reach(r, a, b) {
+    const up = this.battle.tactics ? this.battle.board.height(a) - this.battle.board.height(b) : 0;
+    return HEXES.shoot[r.kind] + (up >= HEXES.highest ? 2 : up >= HEXES.higher ? 1 : up <= -HEXES.higher ? -1 : 0);
+  }
+  look(r, q) {
+    const { board } = this.battle;
+    if (!this.loaded(r) || !q.soldiers.length) return null;
+    if (this.battle.foesBeside(r.hex, r.side).length) return null;
+    if (board.far(r.hex, q.hex) > this.reach(r, r.hex, q.hex)) return "far";
+    return this.blocked(r, board.centre(r.hex), board.centre(q.hex)) ? "hill" : "ready";
+  }
+}
+
+class HexBattle extends TurnBattle {
+  constructor(nav, board, even, tactics, morale) {
+    super(nav, even, tactics, morale);
+    this.board = board;
+    this.shots = new HexShots(this);
+  }
+
+  // a regiment as it should be for a hex: new Regiment(...) with HexBattle.look
+  put(r, side, creature, hex, dir) {
+    this.add(r, side, creature);
+    r.hex = hex; r.dir = dir;
+  }
+
+  at(i) { return this.regiments.find((r) => r.hex === i && r.soldiers.length); }
+  foesBeside(i, side) { return this.standing(1 - side).filter((q) => this.board.far(i, q.hex) === 1); }
+
+  // ---- ground
+  cost(i, j) {
+    const k = this.board.kinds[j];
+    return 1 + (k === HEX.rough || k === HEX.forest ? 1 : 0) + (this.board.height(j) - this.board.height(i) > HEXES.steep ? 1 : 0);
+  }
+  // a hex a standing foe of `side` looks at
+  watched(i, side) {
+    return this.foesBeside(i, side).some((q) => this.sideOf(i, q) === "front");
+  }
+  // hexes in reach: Map hex -> { cost, from, steps }
+  field(r, points = HEXES.move, free = false) {
+    const out = new Map([[r.hex, { cost: 0, from: -1, steps: 0 }]]), open = [r.hex];
+    while (open.length) {
+      open.sort((a, b) => out.get(b).cost - out.get(a).cost);
+      const i = open.pop(), h = out.get(i);
+      if (i !== r.hex && !free && this.watched(i, r.side)) continue;
+      for (const j of this.board.around(i)) {
+        if (!this.board.open(j) || this.at(j)) continue;
+        // always one hex at least, whatever the ground
+        const cost = h.cost + this.cost(i, j);
+        if ((cost > points && !(i === r.hex && points >= 1)) || (out.has(j) && out.get(j).cost <= cost)) continue;
+        out.set(j, { cost, from: i, steps: h.steps + 1 });
+        if (!open.includes(j)) open.push(j);
+      }
+    }
+    return out;
+  }
+  // how far every hex is from a hex, others' places left out
+  ways(to) {
+    const out = new Map([[to, 0]]), list = [to];
+    for (const i of list) for (const j of this.board.around(i)) if (!out.has(j) && this.board.open(j)) { out.set(j, out.get(i) + 1); list.push(j); }
+    return out;
+  }
+
+  // ---- who stands how
+  sideOf(hex, q) {
+    const c = this.board.centre(q.hex), p = this.board.centre(hex), d = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1;
+    const t = ((p[0] - c[0]) * HEX_WAYS[q.dir][0] + (p[1] - c[1]) * HEX_WAYS[q.dir][1]) / d;
+    return t > 0.25 ? "front" : t > -0.8 ? "flank" : "rear";
+  }
+  side(r, q) { return this.sideOf(r.hex, q); }
+
+  // the hexes to strike q from, with what each is worth, the best first
+  seats(r, q) {
+    const reach = this.phase === "order" && r === this.current ? this.reachable : this.field(r);
+    return this.board.around(q.hex).filter((i) => i === r.hex || reach.has(i)).map((hex) => this.judge(r, q, hex, reach.get(hex).steps)).sort((a, b) => b.all - a.all);
+  }
+  judge(r, q, hex, steps) {
+    if (!this.tactics) return { hex, side: "front", height: 1, charge: false, all: 1 - steps * 0.01 };
+    const side = this.sideOf(hex, q), height = this.height(this.board.centre(hex), this.board.centre(q.hex));
+    const charge = steps < HEXES.run ? false : q.creature.brace && side === "front" ? "stopped" : true;
+    return { hex, side, height, charge, all: (TACTICS[side] || 1) * height * (charge === true ? 1.3 : charge ? 0.6 : 1) };
+  }
+  canStrike(q) { return this.seats(this.current, q).length > 0; }
+  odds(r, q) { return this.seats(r, q)[0] || this.judge(r, q, r.hex, 0); }
+
+  turn(r, dir) {
+    r.dir = dir; [r.dx, r.dz] = HEX_WAYS[dir];
+    [r.x, r.z] = this.board.centre(r.hex);
+    r.form();
+  }
+  nearest(r) { return this.standing(1 - r.side).sort((a, b) => this.board.far(r.hex, a.hex) - this.board.far(r.hex, b.hex))[0]; }
+  watch(r) { const q = this.nearest(r); if (q) this.turn(r, this.board.dir(r.hex, q.hex)); }
+  face(r, q) {                                    // shooting
+    if (this.side(q, r) !== "front") this.turn(r, this.board.dir(r.hex, q.hex));
+  }
+
+  // ---- orders
+  go(r, hex, field) {
+    const points = [];
+    for (let i = hex; i >= 0; i = field.get(i).from) points.push(this.board.centre(i));
+    const [x, z] = this.centre(r);
+    points.reverse(); points[0] = [x, z];
+    r.steps = field.get(hex).steps; r.hex = hex;
+    r.follow(points);
+  }
+  march(r, x, z) {
+    const i = this.board.at(x, z);
+    if (this.phase !== "order" || r !== this.current || i < 0 || i === r.hex || !this.reachable.has(i)) return false;
+    this.go(r, i, this.reachable);
+    this.begin("move");
+    return true;
+  }
+  // seat: the hex to strike from; without one the best
+  attack(r, prey, seat) {
+    if (this.phase !== "order" || r !== this.current) return false;
+    const seats = this.seats(r, prey), from = (seats.find((s) => s.hex === seat) || seats[0] || {}).hex;
+    const shoot = this.shots.look(r, prey) === "ready";
+    if (shoot && (r.creature.shy || from === undefined)) {
+      this.target = prey;
+      for (const a of r.soldiers) { a.blows = BLOWS; a.rest = Math.random() * 0.8; }
+      this.begin("shoot");
+      return true;
+    }
+    if (from === undefined) return this.approach(r, [prey]);
+    this.target = prey;
+    if (from === r.hex) { r.steps = 0; this.meet(); return true; }
+    this.go(r, from, this.reachable);
+    this.begin("move");
+    return true;
+  }
+  throws(r, prey) {                               // who could strike, but would rather not
+    if (this.shots.look(r, prey) !== "ready") return false;
+    this.target = prey;
+    for (const a of r.soldiers) { a.blows = BLOWS; a.rest = Math.random() * 0.8; }
+    this.begin("shoot");
+    return true;
+  }
+  approach(r, foes) {
+    let best = null;
+    for (const q of foes) {
+      const ways = this.ways(q.hex);
+      for (const [i, h] of this.reachable) {
+        const d = ways.has(i) ? ways.get(i) + h.cost * 0.01 : Infinity;
+        if (d < Infinity && (!best || d < best.d)) best = { d, i };
+      }
+    }
+    if (!best || best.i === r.hex) return false;
+    this.go(r, best.i, this.reachable);
+    this.begin("move");
+    return true;
+  }
+  defend(r) {
+    if (this.phase !== "order" || r !== this.current) return false;
+    this.watch(r);
+    return super.defend(r);
+  }
+
+  // at the foe's side: turned to him, and the exchange
+  meet() {
+    const r = this.current, q = this.target;
+    r.dir = this.board.dir(r.hex, q.hex); [r.dx, r.dz] = HEX_WAYS[r.dir];
+    r.run = r.steps >= HEXES.run ? 99 : 1; q.run = 0;
+    this.clash();
+  }
+
+  settle(r, other) {
+    if (!r.soldiers.length) { r.state = "stand"; return; }
+    for (const a of r.soldiers) a.blows = 0;
+    this.turn(r, other.soldiers.length ? this.board.dir(r.hex, other.hex) : r.dir);
+  }
+
+  // ---- running away
+  canRally(r) {
+    return !r.rallied && r.soldiers.length >= r.began * MORALE.men && this.standing(r.side).length > 0 &&
+      this.standing(1 - r.side).every((q) => this.board.far(r.hex, q.hex) > 2);
+  }
+  rally(r) { super.rally(r); r.flights = 0; this.watch(r); }
+  run(list) {
+    this.runners = list; this.begin("flee");
+    for (const r of list) {
+      r.flights = (r.flights || 0) + 1;
+      const field = this.field(r, HEXES.flight, true), foes = this.standing(1 - r.side);
+      const safe = (i) => Math.min(...foes.map((q) => this.board.far(i, q.hex))) * 2 + foes.reduce((n, q) => n + this.board.far(i, q.hex), 0) / (foes.length || 1);
+      const to = [...field.keys()].sort((a, b) => safe(b) - safe(a))[0];
+      r.ownPace = r.look.pace;
+      if (to !== r.hex) { r.look.pace *= 1.6; this.go(r, to, field); }
+    }
+  }
+
+  decide(alive, dt) {
+    const r = this.current, q = this.target;
+    if (this.phase !== "move" && this.phase !== "flee") { super.decide(alive, dt); return; }
+    this.time += dt;
+    if (this.phase === "move") {
+      if (r.state === "march" && this.time < 25) return;
+      if (q && q.soldiers.length) { this.meet(); return; }
+      if (!this.turned) { this.turned = true; this.watch(r); return; }
+      if (r.state === "stand" || this.time > 28) { this.turned = false; this.next(); }
+      return;
+    }
+    const on = this.runners.filter((p) => p.soldiers.length);
+    if (on.some((p) => p.state === "march" || p.state === "form") && this.time < 20) return;
+    for (const p of on) {
+      p.look.pace = p.ownPace;
+      p.dir = this.board.dir(...(this.nearest(p) ? [this.nearest(p).hex, p.hex] : [p.hex, p.hex]));   // its back to them
+      this.turn(p, p.dir);
+    }
+    this.next();
+  }
+
+  hurt(b, r, from, dmg, missile, more = 1) {
+    super.hurt(b, r, from, dmg, missile, more * (missile && this.board.kinds[b.r.hex] === HEX.forest ? HEXES.cover : 1));
+  }
+
+  // the computer's order: the best blow or shot there is, otherwise nearer
+  think(r) {
+    const foes = this.standing(1 - r.side);
+    let best = null;
+    for (const q of foes) {
+      const weak = Math.sqrt(30 / q.soldiers.length) * (this.morale && q.morale < 40 ? 1.4 : 1);
+      const take = (score, act) => { if (!best || score > best.score) best = { score, act }; };
+      if (this.shots.look(r, q) === "ready")
+        take((TACTICS[this.side(r, q)] || 1) * (r.creature.shy ? 1.3 : 0.7) * weak, () => this.throws(r, q));
+      const s = this.seats(r, q)[0];
+      if (s) take(s.all * weak * (q.answered ? 1.3 : 1) * (r.creature.shy ? 0.3 : 1), () => this.attack(r, q, s.hex));
+    }
+    if (best && best.act()) return;
+    if (!r.alone || (r.creature.shy && this.foesBeside(r.hex, r.side).length) || !this.approach(r, foes)) this.defend(r);
+  }
+
+  // what to paint on the hexes: HexBoard.kinds with a mark in the upper half of each byte.
+  // 1 in reach, 2 to strike, 3 to shoot at, 4 the one whose turn it is, 5 the seat
+  marks(r, seat) {
+    const out = this.board.kinds.slice(), mark = (i, m) => { out[i] = (out[i] & 15) | m << 4; };
+    if (this.current && this.current.soldiers.length) mark(this.current.hex, 4);
+    if (!r) return out;
+    for (const i of this.reachable.keys()) if (i !== r.hex) mark(i, 1);
+    for (const q of this.foes(r)) if (!q.routing) {
+      if (this.shots.look(r, q) === "ready") mark(q.hex, 3); else if (this.seats(r, q).length) mark(q.hex, 2);
+    }
+    if (seat !== undefined && seat >= 0) mark(seat, 5);
+    return out;
+  }
+}

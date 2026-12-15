@@ -46,6 +46,7 @@ Nowy wpis na górze.
 - **Tury kontra aktywna pauza** (`starcie.html`, `turns.js`), do 4 pułków na stronę, i taktyka:
   rozpęd, flanka, tyły, wysokość, piki kontra szarża. Podpowiedź pod myszą pokazuje, ile da atak.
 - **Strzelcy i morale** w starciu: kusznicy, topory orków, ostrzał własnych, ucieczka i powrót pułku.
+- **Starcie na heksach** (trzeci tryb `starcie.html`): te same pułki, taktyka, strzelcy i morale.
 - **Flaga i punkty trasy** rozjeżdżały się z ruchem przy powiększeniu przeglądarki innym niż 100%:
   brak `view.dpr` w `terrain.js`, warstwa 2D bez skali i czyszczona tylko częściowo.
 - **Pułk** (`html/regiment.js`): droga A* po siatce połówek pól z odstępem od boxów, kolumna

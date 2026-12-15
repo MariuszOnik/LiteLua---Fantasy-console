@@ -50,9 +50,13 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   wzgórze po drodze zatrzymuje strzał. Strzelcy bez rozkazu strzelają sami, ale nie w zwarcie ze swoimi.
 - **Morale (`MORALE` w `battle.js`)**: spada od strat, szarży, flanki, tyłów i ucieczki sąsiada; przy zerze
   pułk ucieka, raz może wrócić (40), inaczej schodzi z pola. Wygrywa strona, której ktoś jeszcze walczy.
+- **Heksy (`?tryb=heksy`, `html/hexbattle.js`)**: pułk = heks, zwrot w jedną z 6 stron (3 heksy przodu,
+  2 flanki, 1 tył), plansza 10×7 wycięta z mapy. Ruch 3 (trudny teren, las i stromizna +1), wejście przed
+  front wroga zatrzymuje; szarża od 2 heksów; kusze 5, topory 2 heksy (z góry +1/+2); las osłania od
+  pocisków; uderzony pułk obraca się do napastnika. Równowaga nieustawiona: ocenia Maniek.
 - **Dwie wersje bitwy (Maniek, 15.12): heksy i ruch swobodny** — kod heksów zostaje; potem
   porównać walkę w turach i z aktywną pauzą.
-- **Następny krok (wersja swobodna): to samo starcie na heksach (3–4 oddziały, te same zasady taktyki, strzelców i morale).** Pomysł na później: zmęczenie. Wersja z siatką: bitwa na heksach
+- **Następny krok (wersja swobodna): Maniek gra w trzech trybach (na żywo, tury, heksy) i wybiera; potem równowaga.** Pomysł na później: zmęczenie. Wersja z siatką: bitwa na heksach
   w HTML na tym terenie — `combat/*.lua` przez fengari (W.fight
   by_hand w korutynie: yield begin/ask/events/over), pole `battlefields/river.lua`,
   jednostki i dźwięki z `html/data/units`, ruch jak CombatDirector (prewalk/walk/postwalk).

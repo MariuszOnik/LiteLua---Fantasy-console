@@ -260,6 +260,13 @@ class Regiment {
     const gap = this.gap, wide = this.look.files * gap / 2;
     const points = this.nav.path([cx, cz], [x, z], Math.max(0.8, wide));
     if (!points || points.length < 2 || Math.hypot(points[0][0] - points[points.length - 1][0], points[0][1] - points[points.length - 1][1]) < 0.3) return false;
+    this.follow(points);
+    return true;
+  }
+
+  // march along given corner points
+  follow(points) {
+    const gap = this.gap, wide = this.look.files * gap / 2;
     this.route = new Route(points); this.s = 0; this.v = this.state === "march" ? this.v : 0; this.state = "march";
     let room = Infinity;
     // the tightest place on the way; near its ends the men slide aside on their own
@@ -275,7 +282,6 @@ class Regiment {
     const world = slots.map(([b, s]) => Object.assign([d.x - d.dx * b - d.dz * s, d.z - d.dz * b + d.dx * s], { slot: [b, s] }));
     this.assign(world, d.dx, d.dz, files);
     for (const a of this.soldiers) a.slot = a.slot.slot;
-    return true;
   }
 
   // the regiment's pace at a point of its route: slower on bad ground and uphill

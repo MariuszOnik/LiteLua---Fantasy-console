@@ -63,6 +63,7 @@ const GRID_FS = `#version 300 es
       ivec2 h = ivec2(int(n.x) + (int(n.y) - (int(n.y) & 1)) / 2, int(n.y));
       uint k = 0u;
       if (h.x >= 0 && h.y >= 0 && h.x < hexSize.x && h.y < hexSize.y) k = texelFetch(hexes, h, 0).r;
+      uint mark = k >> 4; k &= 15u;                      // paintHexes
       if (k > 0u) {
         // distance in screen pixels to the nearest of the three pairs of sides
         vec2 m = p - vec2((n.x + n.y * 0.5) * hexGrid.z, n.y * hexGrid.w);
@@ -78,6 +79,11 @@ const GRID_FS = `#version 300 es
         if (k == 4u) over(vec3(0.1, 0.25, 1.0), 0.38);
         if (k == 5u) over(vec3(0.95, 0.1, 0.05), 0.42);
         }
+        if (mark == 1u) over(vec3(1.0, 0.93, 0.6), 0.24);
+        if (mark == 2u) over(vec3(0.9, 0.1, 0.05), 0.4);
+        if (mark == 3u) over(vec3(1.0, 0.5, 0.1), 0.45);
+        if (mark == 4u) over(vec3(1.0, 0.85, 0.2), 0.42);
+        if (mark == 5u) over(vec3(1.0, 1.0, 1.0), 0.6);
         if (h == hover) over(vec3(1.0), 0.25);
         over(vec3(1.0, 0.97, 0.8), (k >= 4u ? 0.2 : 0.7) * clamp(1.5 - px, 0.0, 1.0));   // closed: faint
       }
@@ -254,6 +260,9 @@ class TerrainView {
     this.hexes = new HexGrid(this.map, w);
     this.hexTex = this.bytes(this.hexTex, this.hexes.cols, this.hexes.rows, this.hexes.kinds);
   }
+
+  // the hexes' kinds with marks in the upper four bits (hexbattle.js, marks)
+  paintHexes(data) { this.hexTex = this.bytes(this.hexTex, this.hexes.cols, this.hexes.rows, data); }
 
   resize() {
     const dpr = (this.dpr = window.devicePixelRatio || 1);
