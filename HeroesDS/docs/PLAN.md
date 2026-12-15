@@ -7,7 +7,33 @@ zasobach gry (tylko do użytku prywatnego — H1). Dwa tryby:
   w przeciwległych narożnikach — **zmienione decyzją H5**: walka na polu bitwy z małymi
   sprite'ami, bez zbliżenia.
 
-## Gdzie skończyliśmy (notka dla nowego czatu, 2026-11-01)
+## Gdzie skończyliśmy (notka dla nowego czatu, 2026-12-15)
+
+**Teraz: wersja HTML (`HeroesDS/html/`) — nie 1:1 z 3DS, robimy lepiej.** Po awarii dysku
+(2.11) część pracy przepadła; odzysk opisany w `docs/DEVLOG.md` (wpis 2026-12-15), lista
+utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
+
+- Uruchomienie: `cd HeroesDS && python -m http.server 8123 --bind 127.0.0.1`, potem
+  `http://127.0.0.1:8123/html/` (mapa + świat i tury, `?rzut=3d` perspektywa, `?data=seed123`)
+  i `/html/anim.html` (test animacji i dźwięków jednostek).
+- Dane lokalne (nie na GitHub!): `html/data/` — mapa z `tools/make_m3.py`, jednostki z
+  `tools/make_web_units.py` (sprajty + dźwięki z GOG `C:\gog\HoMM 4 Complete`).
+- Gotowe: mapa 2D/3D (orto 30° jak H4, perspektywa jak Imperial Glory), świat i tury
+  (`world/world.lua` przez fengari, most `html/game.lua`), panel PL, dyplomacja, AI;
+  test jednostek: stany, pojedynek, strzał, śmierć, podejście, dźwięki.
+- Animacje **1:1 z silnikiem** (`ref/homm4-mac`, CombatScreen/CombatRender/CombatDirector):
+  prędkość 150, klatka = 100/(fps×150) s, idle z fazą id×0,37 s + fidget, dźwięk stanu na
+  starcie, kroki w pętli niezależnej od klatek (tak też „rozjeżdża się” w oryginale —
+  dźwięki nagrano pod 100). Decyzja Mańka: nie poprawiamy, zostaje jak w silniku.
+- **Następny krok: bitwa na heksach w HTML** — `combat/*.lua` przez fengari (W.fight
+  by_hand w korutynie: yield begin/ask/events/over), pole `battlefields/river.lua`,
+  jednostki i dźwięki z `html/data/units`, ruch jak CombatDirector (prewalk/walk/postwalk).
+- Potem: bohaterowie na koniach (adv_actor; zła nazwa `life_might_male` w eksporcie),
+  teren wypukły, odtworzenie utraconych eksporterów.
+- Zasady: commit + push po każdym kroku bez pytania; nigdy plików z gry (sprawdzaj
+  `git diff --cached --name-only`); nie zapisywać nic w `F:\Drecovery`.
+
+## Poprzednio (2026-11-01)
 
 **Teraz: wersja na 3DS (H13) — mapa polityczna M3 w pełnym 3D.** Gra przechodzi z DS na
 3DS XL (devkitPro: libctru, citro3d, citro2d; emulator Azahar w
