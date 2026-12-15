@@ -54,14 +54,10 @@
 <main><section id="army0"></section><section id="army1"></section><section id="rules"></section></main>
 <dialog id="picker"><h2><span>Wybierz jednostkę</span><button id="close">Zamknij</button></h2><div class="pick"><div id="all"></div><div id="about"></div></div></dialog>
 <div id="error"></div>
-<script src="h4map.js"></script>
-<script src="regiment.js"></script>
-<script src="rules.js"></script>
-<script src="shots.js"></script>
-<script src="battle.js"></script>
-<script src="turns.js"></script>
-<script src="hexbattle.js"></script>
-<script src="creatures.js"></script>
+<script>
+// always the files as they are now: the plain server lets the browser keep old ones beside new
+for (const f of ["h4map.js", "regiment.js", "rules.js", "shots.js", "battle.js", "turns.js", "hexbattle.js", "creatures.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`);
+</script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);

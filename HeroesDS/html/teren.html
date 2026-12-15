@@ -33,9 +33,10 @@
   <div id="help">lewy: przesuń · kółko: zoom · 1: skala 1:1<br>w perspektywie prawy: wychylenie kamery</div>
 </div>
 <div id="error"></div>
-<script src="gl3d.js"></script>
-<script src="h4map.js"></script>
-<script src="terrain.js"></script>
+<script>
+// always the files as they are now: the plain server lets the browser keep old ones beside new
+for (const f of ["gl3d.js", "h4map.js", "terrain.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`);
+</script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
