@@ -35,7 +35,7 @@ class Shots {
   divisor(r, q) {
     if (this.battle.mix.shooting !== "h4") return 1;
     const from = this.battle.centre(r), to = this.battle.centre(q);
-    return H4.divisor(r.creature, this.hexes(r, q, from, to), this.covered(r, from, to));
+    return H4.divisor(r.creature, this.hexes(r, q, from, to) * HEXES.cells, this.covered(r, from, to));
   }
   hexes(r, q, from, to) { return Math.hypot(to[0] - from[0], to[1] - from[1]) / (5.7 * r.look.size); }
   blocked(r, from, to) { return this.battle.mix.shooting !== "h4" && this.covered(r, from, to); }

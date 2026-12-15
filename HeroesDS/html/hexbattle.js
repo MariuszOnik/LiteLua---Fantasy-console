@@ -11,6 +11,7 @@
 "use strict";
 
 const HEXES = {
+  cells: 7,                                       // of Heroes IV in a hex: moves and ranges are divided by it
   move: 3, flight: 4, steep: 30,                  // points a turn; H4 height units between two middles
   run: 2,                                         // hexes to a charge
   shoot: { crossbowman: 5, orc: 2 },
@@ -332,7 +333,8 @@ class HexBattle extends TurnBattle {
       const weak = Math.sqrt(30 / q.soldiers.length) * (this.morale && q.morale < 40 ? 1.4 : 1);
       const take = (score, act) => { if (!best || score > best.score) best = { score, act }; };
       if (this.shots.look(r, q) === "ready")
-        take((TACTICS[this.side(r, q)] || 1) * (r.creature.shy ? 1.3 : 0.7) * weak / this.shots.divisor(r, q), () => this.throws(r, q));
+        // who also fights throws rather than strike from the front without a charge: nobody strikes back
+        take((TACTICS[this.side(r, q)] || 1) * (r.creature.shy ? 1.3 : q.answered || this.mix.shotback === "h4" ? 0.8 : 1.15) * weak / this.shots.divisor(r, q), () => this.throws(r, q));
       // fire: rather where it burns two foes, not where it burns a friend
       const fire = (s) => { const p = r.creature.breath && this.beyond(r, q, s.hex); return !p || p.creature.fireproof ? 1 : p.side === r.side ? 0.5 : 1.7; };
       const s = this.seats(r, q).map((p) => ({ ...p, all: p.all * fire(p) })).sort((a, b) => b.all - a.all)[0];

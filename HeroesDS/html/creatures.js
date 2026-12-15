@@ -6,7 +6,7 @@ const START_COUNT = [0, 30, 20, 8, 3];            // men in a regiment by the cr
 const ICON = (key) => `data/icons/${key.replace(/ /g, "_")}.png`;
 // the game's little pictures: abilities, numbers (by the key in FIELDS), morale
 const ABILITY_ICON = (key) => `data/icons/ability/${key}.png`;
-const STAT_ICON = { hp: "hit_points", dmg0: "damage", dmg1: "damage", attack: "melee_attack", defense: "melee_defense", move: "combat_movement", speed: "speed", shots: "shots", range: "ranged_attack", morale: "", luck: "" };
+const STAT_ICON = { hp: "hit_points", dmg0: "damage", dmg1: "damage", attack: "melee_attack", defense: "melee_defense", go: "combat_movement", speed: "speed", shots: "shots", far: "ranged_attack", morale: "", luck: "" };
 const statIcon = (key) => (STAT_ICON[key] ? `data/icons/stat/${STAT_ICON[key]}.png` : `data/icons/${key}/0.png`);
 // of 0..100: the game's -10..10
 const moraleIcon = (morale) => `data/icons/morale/${Math.max(-10, Math.min(10, Math.round(morale / 5 - 10)))}.png`;
@@ -22,7 +22,7 @@ const ABILITY_WORKS = {
   life_protection: "o jedną trzecią mniej od jednostek Życia", order_protection: "o jedną trzecią mniej od jednostek Porządku",
   chaos_protection: "o jedną trzecią mniej od jednostek Chaosu", nature_protection: "o jedną trzecią mniej od jednostek Natury",
   strength: "wliczona w liczby jednostki", toughness: "wliczona w liczby jednostki", stone_skin: "wliczona w liczby jednostki",
-  short_range: "strzela na 2 heksy", long_range: "strzela o 1 heks dalej", no_ranged_penalties: "strzela o 1 heks dalej", siege_machine: "strzela o 2 heksy dalej",
+  short_range: "strzela o połowę bliżej", long_range: "strzela dalej, z daleka bez kary", no_ranged_penalties: "strzela dalej", siege_machine: "strzela dalej, przeszkody mu nie wadzą",
   no_retaliation: "uderzony nie oddaje", unlimited_retaliation: "oddaje każdemu, nie raz na rundę", strikes_twice: "bije dwa razy więcej",
   shoots_twice: "strzela dwa razy więcej", long_weapon: "stojąc przodem, zatrzymuje szarżę", charging: "szarża o 0,6 mocniejsza",
   undead: "nie zna strachu, nie ucieka", mechanical: "nie zna strachu, nie ucieka", elemental: "nie zna strachu, nie ucieka",
@@ -33,7 +33,7 @@ const ABILITY_WORKS = {
 
 // numbers that can be changed: [key, label, min, max]; on / off: [key, label]
 const FIELDS = [["count", "ilu w pułku", 1, 60], ["hp", "życie", 1, 999], ["dmg0", "obrażenia od", 0, 500], ["dmg1", "obrażenia do", 0, 500], ["attack", "atak", 1, 99],
-  ["defense", "obrona", 1, 99], ["move", "ruch (heksy)", 1, 9], ["speed", "szybkość (kolejność)", 0, 20], ["shots", "strzały", 0, 100], ["range", "zasięg (heksy)", 0, 10],
+  ["defense", "obrona", 1, 99], ["go", "ruch (pola H4)", 1, 150], ["speed", "szybkość (kolejność)", 0, 20], ["shots", "strzały", 0, 100], ["far", "zasięg (pola H4)", 0, 150],
   ["morale", "premia morale", -10, 10], ["luck", "szczęście", -10, 10]];
 const SWITCHES = [["fly", "lata"], ["brace", "zatrzymuje szarżę"], ["fearless", "nie ucieka"], ["noAnswer", "bez odwetu"], ["shy", "strzelec (słaby wręcz)"], ["twice", "bije dwa razy"], ["breath", "zieje ogniem"]];
 
@@ -42,9 +42,9 @@ function gameNumbers(c) {
   const has = (...a) => a.some((k) => c.abilities.includes(k)), shoots = has("ranged") || c.shots > 0;
   return {
     count: START_COUNT[c.level] || 10, hp: c.hp, dmg0: c.dmg[0], dmg1: c.dmg[1], attack: c.attack, defense: c.defense,
-    move: Math.max(1, Math.min(7, Math.round(c.move / 7))), speed: c.speed, shots: shoots ? c.shots || 10 : 0,
+    go: c.move, speed: c.speed, shots: shoots ? c.shots || 10 : 0,
     morale: 0, luck: 0,
-    range: !shoots ? 0 : has("short_range") ? 2 : 4 + (has("long_range", "no_ranged_penalties") ? 1 : 0) + (has("siege_machine") ? 1 : 0),
+    far: !shoots ? 0 : has("short_range") ? 14 : 28 + (has("long_range", "no_ranged_penalties") ? 7 : 0) + (has("siege_machine") ? 7 : 0),
     fly: has("flying"), brace: has("long_weapon"), fearless: has("undead", "mechanical", "elemental"), noAnswer: has("no_retaliation"),
     shy: shoots && !has("normal_melee"), twice: has("strikes_twice"), breath: has("breath_attack", "arc_breath_attack"),
   };
@@ -53,21 +53,22 @@ function gameNumbers(c) {
 // a creature for Battle.add: n = the numbers, perhaps changed
 const MISSILE_LOOK = { arrow: "bolt", heavy_bolt: "bolt", spear: "bolt", thorn: "bolt", axe: "axe", boulder: "#5a5048", pebble: "#6a6058", spittle: "#70c030",
   fire_bolt: "#ff8020", magic: "#80b0ff", beam: "#e070ff", lightning: "#c0e0ff" };
-function battleCreature(key, c, n, mix = {}) {
+// the game's cells in hexes of the size chosen (HEXES.cells, after setRules)
+const inHexes = (cells, size = HEXES.cells) => (cells > 0 ? Math.max(1, Math.round(cells / size)) : 0);
+function battleCreature(key, c, n) {
   const abilities = new Set(c.abilities), has = (a) => abilities.has(a), dmg = [n.dmg0, Math.max(n.dmg0, n.dmg1)];
   if (!n.breath) { abilities.delete("breath_attack"); abilities.delete("arc_breath_attack"); } else if (!has("arc_breath_attack")) abilities.add("breath_attack");
-  // by Heroes IV a hex is 4 of its cells, by us 7; a number changed by hand keeps its share
-  const usual = gameNumbers(c).move, move = mix.move !== "h4" ? n.move : n.move === usual ? Math.round(c.move / 4) : Math.round(n.move * 7 / 4);
   const out = { key, abilities, level: c.level, alignment: c.alignment, dice: dmg, spirit: n.morale, luck: n.luck, one: c.name, many: capital(c.plural), hp: n.hp, dmg: n.shy && n.shots ? dmg.map((v) => v / 2) : dmg, attack: n.attack, defense: n.defense,
-    reach: 80, move, speed: n.speed, hexes: n.range, fly: n.fly, brace: n.brace, fearless: n.fearless, noAnswer: n.noAnswer, shy: n.shy && n.shots > 0,
+    reach: 80, move: Math.min(12, inHexes(n.go)), speed: n.speed, hexes: inHexes(n.far), fly: n.fly, brace: n.brace, fearless: n.fearless, noAnswer: n.noAnswer, shy: n.shy && n.shots > 0,
     twice: n.twice, breath: n.breath, fireproof: has("fire_resistance"), shootsTwice: has("shoots_twice"), always: has("unlimited_retaliation"), charging: has("charging"), short: c.short, long: c.long };
-  if (n.shots > 0 && n.range > 0) out.shoot = { range: n.range * 5.7, dmg, shots: has("unlimited_shots") ? Infinity : n.shots, salvo: n.shy ? Infinity : 2,
+  if (n.shots > 0 && n.far > 0) out.shoot = { range: n.far / 7 * 5.7, dmg, shots: has("unlimited_shots") ? Infinity : n.shots, salvo: n.shy ? Infinity : 2,
     speed: c.missile === "axe" ? 8 : 15, reload: n.shy ? 2.6 : 1, look: MISSILE_LOOK[c.missile] || "bolt" };
   return out;
 }
 
 // ---- the rules: [object, key, label, min, max, step]
 const RULES = [
+  [HEXES, "cells", "pól H4 na jeden heks", 3, 12, 1],
   [TACTICS, "charge", "szarża ×", 1, 4, 0.1], [TACTICS, "flank", "flanka ×", 1, 4, 0.1], [TACTICS, "rear", "tył ×", 1, 5, 0.1],
   [TACTICS, "high", "wysokość ±", 0, 1, 0.05], [BLOW, "blows", "ciosów w starciu", 1, 5, 1], [BLOW, "guard", "obrona przy „broń się” ×", 1, 4, 0.1],
   [MORALE, "death", "strach od strat", 0, 300, 10], [MORALE, "flank", "strach z flanki", 0, 100, 1], [MORALE, "rear", "strach od tyłu", 0, 100, 1],
@@ -80,19 +81,25 @@ function setRules(values) { for (const r of RULES) r[0][r[1]] = (values && value
 
 // ---- the sandbox's armies: { armies: [[{ key, numbers }, ...] x 2], rules }
 const SANDBOX = "heroesds.piaskownica";
+// saved before the size of a hex was a number
+function oldMove(m) {
+  if (m.options && m.options.move === "h4" && m.rules.cells === undefined) m.rules.cells = 4;
+  if (m.options) delete m.options.move;
+  return m;
+}
 function loadSandbox(creatures) {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(SANDBOX)); } catch { /* as if there were none */ }
   const regiment = (key) => ({ key, numbers: gameNumbers(creatures[key]) });
   if (!s || !Array.isArray(s.armies) || s.armies.length !== 2) s = { armies: [["pikeman", "pikeman", "crossbowman"].map(regiment), ["orc", "orc", "orc"].map(regiment)], rules: {} };
-  s.rules = s.rules || {}; s.options = mixOf(s.options); s.mix = s.mix || "";
+  s.rules = s.rules || {}; oldMove(s); s.options = mixOf(s.options); s.mix = s.mix || "";
   for (const army of s.armies) for (const r of army) if (creatures[r.key]) r.numbers = { ...gameNumbers(creatures[r.key]), ...r.numbers };
   s.armies = s.armies.map((army) => army.filter((r) => creatures[r.key]).slice(0, 4));
   return s;
 }
 // mixes of rules saved under a name: { name: { options, rules } }
 const SAVED_MIXES = "heroesds.zasady";
-function savedMixes() { try { return JSON.parse(localStorage.getItem(SAVED_MIXES)) || {}; } catch { return {}; } }
+function savedMixes() { try { const all = JSON.parse(localStorage.getItem(SAVED_MIXES)) || {}; Object.values(all).forEach(oldMove); return all; } catch { return {}; } }
 const allMixes = () => ({ ...savedMixes(), ...MIXES });
 // the name of the set that says the same as the box, "" when none does
 function mixName(box) {

@@ -11,7 +11,7 @@ const OPTIONS = [
   ["tactics", "Taktyka", { ours: ["flanki, tył, szarża, wysokość", "Liczy się, skąd i z jakiego rozpędu bijesz."],
     h4: ["bez nich (H4)", "Kierunek i wysokość nic nie znaczą. Z rozpędu mocniej biją tylko jednostki z umiejętnością Szarża."] }],
   ["shooting", "Strzał", { ours: ["ma zasięg", "Tylko na tyle heksów, ile ma jednostka. Wzgórze po drodze zasłania."],
-    h4: ["przez całe pole (H4)", "Od 10 heksów połowa obrażeń. Krótki zasięg: od 5 połowa, od 10 ćwierć. Wzgórze po drodze: jeszcze o połowę mniej."] }],
+    h4: ["przez całe pole (H4)", "Od {40} heksów połowa obrażeń. Krótki zasięg: od {20} połowa, od {40} ćwierć. Wzgórze po drodze: jeszcze o połowę mniej."] }],
   ["shotback", "Odpowiedź na strzał", { none: ["nie ma", "Ostrzelany nie odpowiada."],
     h4: ["ostrzelany strzelec oddaje (H4)", "Raz na rundę, wspólnie z odwetem wręcz. Działa na heksach i w turach."] }],
   ["morale", "Morale", { fear: ["pułk się łamie i ucieka", "Spada od strat, szarży i ciosów z boku."],
@@ -19,13 +19,11 @@ const OPTIONS = [
     both: ["jedno i drugie", "Strach i kolejność naraz."], none: ["wyłączone", "Nikt nie ucieka, kolejność wyznacza szybkość."] }],
   ["luck", "Szczęście", { none: ["wyłączone", "Obrażenia zależą tylko od rzutu i siły."],
     h4: ["działa (H4)", "Pechowiec dostaje czasem ×1,5 obrażeń, szczęściarz ×⅔. Ile kto ma szczęścia, ustawiasz przy jednostce."] }],
-  ["move", "Ruch", { ours: ["krótki", "Zwykle 3–4 heksy na turę: więcej rund na podejście i manewr."],
-    h4: ["długi (H4)", "Heks to 4 pola z gry, czyli zwykle 5–7 heksów na turę."] }],
 ];
 const H4_CHOICE = { damage: "stack", morale: "order" };
 const usualOptions = (h4) => Object.fromEntries(OPTIONS.map(([key, , choices]) => [key, h4 ? H4_CHOICE[key] || "h4" : Object.keys(choices)[0]]));
 // rules: what the sliders are moved to (creatures.js, RULES)
-const MIXES = { "Nasze zasady": { options: usualOptions(false), rules: {} }, "Heroes IV": { options: usualOptions(true), rules: { guard: 2, cover: 1 } } };
+const MIXES = { "Nasze zasady": { options: usualOptions(false), rules: {} }, "Heroes IV": { options: usualOptions(true), rules: { guard: 2, cover: 1, cells: 4 } } };
 const mixOf = (m) => ({ ...MIXES["Nasze zasady"].options, ...(m || {}) });
 
 const able = (c, ...keys) => !!c.abilities && keys.some((k) => c.abilities.has(k));
@@ -58,9 +56,9 @@ const H4 = {
     return Math.max(1, d);
   },
 
-  // of a shot over so many hexes, a hex being 4 of the game's cells
-  divisor(c, hexes, obstructed) {
-    const far = able(c, "long_range") ? 1 : able(c, "short_range") ? (hexes >= 10 ? 4 : hexes >= 5 ? 2 : 1) : hexes >= 10 ? 2 : 1;
+  // of a shot over so many of the game's cells
+  divisor(c, way, obstructed) {
+    const far = able(c, "long_range") ? 1 : able(c, "short_range") ? (way >= 40 ? 4 : way >= 20 ? 2 : 1) : way >= 40 ? 2 : 1;
     return far * (obstructed && !able(c, "siege_machine") ? 2 : 1);
   },
 

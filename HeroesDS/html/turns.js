@@ -15,7 +15,19 @@ class TurnBattle extends Battle {
     super(nav, even, tactics, morale);
     this.round = 0; this.queue = []; this.current = null; this.phase = "start"; this.target = null; this.pause = 0;
     this.computer = [false, true];                // the sides it gives orders to
+    this.deeds = [];                              // what has been done, for the page: see deed()
   }
+
+  // { what: "move" | "strike" | "shoot" | "wait" | "defend" | "flee" | "left", r, q, round,
+  //   side, charge, back: q strikes back, lost: [of r, of q] once it is over }
+  deed(what, r = this.current, q = null) {
+    const d = { what, r, q, round: this.round, men: [r, q].map((p) => (p ? this.living(p) : 0)), lost: null };
+    this.deeds.push(d);
+    if (this.deeds.length > 60) this.deeds.shift();
+    return d;
+  }
+  living(r) { return r.soldiers.filter((a) => a.hp > 0).length; }
+  closeDeeds() { for (const d of this.deeds) if (!d.lost) d.lost = [d.r, d.q].map((p, i) => (p ? d.men[i] - this.living(p) : 0)); }
 
   foes(r) {
     if (this.phase !== "strike") return super.foes(r);
@@ -57,7 +69,7 @@ class TurnBattle extends Battle {
   next() {
     const alive = (side) => this.regiments.filter((r) => r.side === side && r.soldiers.length);
     const sides = [alive(0), alive(1)];
-    this.target = null;
+    this.target = null; this.closeDeeds();
     if (!this.standing(0).length || !this.standing(1).length) { this.phase = "over"; this.current = null; return; }
     this.queue = this.queue.filter((r) => r.soldiers.length);
     if (!this.queue.length) {
@@ -72,7 +84,7 @@ class TurnBattle extends Battle {
     r.guard = false;
     if (r.routing) {
       if (this.canRally(r, 5)) { this.rally(r); this.next(); }
-      else if (r.flights > 1) { this.leaves(r); this.next(); }
+      else if (r.flights > 1) { this.deed("left", r); this.leaves(r); this.next(); }
       else this.run([r]);
       return;
     }
@@ -125,7 +137,7 @@ class TurnBattle extends Battle {
   cover() { return 1; }
   // the damage of a to b from a rolled base. way: { edge, steps } of the attack, when it is only a plan
   reckon(a, b, base, ranged, way = { edge: this.edge(a, b, ranged), steps: a === this.current ? a.steps || 0 : 0 }) {
-    const d = H4.blow(a.creature, b.creature, base, { ranged, guard: b.guard ? BLOW.guard : 1, cells: this.tactics ? 0 : way.steps * 4 });
+    const d = H4.blow(a.creature, b.creature, base, { ranged, guard: b.guard ? BLOW.guard : 1, cells: this.tactics ? 0 : way.steps * HEXES.cells });
     const left = Math.max(1, Math.floor(d / (ranged ? this.shots.divisor(a, b) : 1)));
     return Math.max(1, Math.floor(left * way.edge * (ranged ? this.cover(b) : 1) + 1e-9));
   }
@@ -211,10 +223,25 @@ class TurnBattle extends Battle {
     }
     for (const r of this.regiments) r.soldiers = r.soldiers.filter((a) => a.hp > 0);
   }
-  // what an attack would do: { dmg: [least, most], dead: [...] }, where stacks strike as one
-  forecast(r, q, ranged, way) {
-    if (!this.stacked()) return null;
-    const dmg = (r.creature.dice || r.creature.dmg).map((v) => Math.min(this.health(q), this.reckon(r, q, v * r.soldiers.length, ranged, way)));
+  // What an attack would do: { dmg: [least, most], dead: [...], usual }. A stack's blow is exact.
+  // Man by man it is what nine fights in ten end with (usual): how many blows land was measured
+  // on fights of 5 to 60 men a side -- few against many all get at somebody, many against few
+  // stand in each other's way; and much harm is left in men who do not fall.
+  // way: { edge, steps, rush: the charge in the edge, only for the first blow }, men: of r
+  forecast(r, q, ranged, way, men = r.soldiers.length) {
+    if (!this.stacked()) {
+      const n = men, m = q.soldiers.length, c = r.creature, [lo, hi] = ranged ? c.shoot.dmg : c.dmg, rush = way.rush || 1;
+      const hits = n * (ranged ? Math.min(1.5, 1.25 - 0.07 * this.shots.hexes(r, q, this.centre(r), this.centre(q))) * Math.min(1, (m / 30) ** 0.35)
+        : Math.min(2, 1.1 * (m / n) ** 0.45 * Math.min(1.05, (30 / n) ** 0.2)) * (c.twice ? 1.8 : 1));
+      const k = c.attack / (q.creature.defense * (q.guard ? BLOW.guard : 1)) * H4.passive(c, q.creature, ranged) / (ranged ? this.shots.divisor(r, q) : 1) *
+        way.edge / rush * (1 + (rush - 1) * 0.7) * (ranged ? this.cover(q) : 1) * (c.breath && q.creature.fireproof ? 0.5 : 1);
+      const one = (lo + hi) / 2 * k, hp = q.creature.hp, all = this.living(q) * hp, part = Math.min(1, one / hp);
+      const dead = c.breath && !ranged ? hits * one / hp : hits * part * (ranged ? 1 : 0.62 + 0.08 * part ** 4);
+      const cap = (v) => Math.max(0, Math.min(m, v));
+      return { usual: true, dmg: [0.75, 1.35].map((s) => Math.round(Math.min(all, hits * one * s * (c.breath ? 1 : 1 - 0.35 * part * part)))),
+        dead: [cap(Math.floor(dead * (ranged ? 0.45 : 0.45 + 0.3 * part))), cap(Math.ceil(dead * (ranged ? 1.6 : 1.3 - 0.1 * part)))] };
+    }
+    const dmg = (r.creature.dice || r.creature.dmg).map((v) => Math.min(this.health(q), this.reckon(r, q, v * men, ranged, way)));
     return { dmg, dead: dmg.map((d) => Math.min(q.soldiers.length, Math.floor((d + q.wounds) / q.creature.hp))) };
   }
 
@@ -250,7 +277,7 @@ class TurnBattle extends Battle {
   }
   wait(r) {
     if (this.phase !== "order" || r !== this.current || r.later || !this.queue.length) return false;
-    r.later = true;
+    r.later = true; this.deed("wait");
     this.queue.push(r);
     if (this.ordered()) this.line();              // of those who wait the slowest first
     this.next();
@@ -258,13 +285,18 @@ class TurnBattle extends Battle {
   }
   defend(r) {
     if (this.phase !== "order" || r !== this.current) return false;
-    r.guard = true;
+    r.guard = true; this.deed("defend");
     this.next();
     return true;
   }
 
   load(r) { for (const a of r.soldiers) { a.blows = (this.stacked() ? 1 : BLOW.blows) * (r.creature.shootsTwice ? 2 : 1); a.rest = Math.random() * 0.8; } }
-  begin(phase) { this.phase = phase; this.time = 0; this.quiet = 0; }
+  begin(phase) {
+    this.phase = phase; this.time = 0; this.quiet = 0;
+    if (phase === "move") this.deed(this.target ? "strike" : "move", this.current, this.target);
+    if (phase === "shoot") Object.assign(this.deed("shoot", this.current, this.target), { side: this.side(this.current, this.target), back: !!this.back });
+    if (phase === "flee") for (const r of this.runners) this.deed("flee", r);
+  }
 
   clash() {
     const r = this.current, q = this.target;
@@ -276,6 +308,8 @@ class TurnBattle extends Battle {
     if (back) q.answered = true;
     for (const p of [r, q]) { for (const a of p.soldiers) a.rest = Math.random() * 0.7; }
     this.engage(r, q); this.engage(q, r);
+    const last = this.deeds[this.deeds.length - 1], d = last && !last.lost && last.r === r && last.q === q ? last : this.deed("strike", r, q);
+    Object.assign(d, { side: this.tactics ? this.side(r, q) : "front", charge: r.rush, back });
     const late = H4.first(r.creature, q.creature) ? q : H4.first(q.creature, r.creature) && r.steps ? r : null;
     if (late) for (const a of late.soldiers) a.rest += 1.3;        // the first strike is the other's
     if (this.stacked()) this.exchange(r, q, back, false); else this.fortunes(r, q);
@@ -287,6 +321,7 @@ class TurnBattle extends Battle {
   // after an exchange: who broke runs, then the next one
   after() {
     const broken = this.regiments.filter((r) => r.routing && !r.flights && r.soldiers.length);
+    this.closeDeeds();
     if (broken.length) this.run(broken); else this.next();
   }
 

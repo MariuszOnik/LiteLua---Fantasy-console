@@ -27,7 +27,7 @@ const cases = JSON.parse(fs.readFileSync(0, "utf8"));
 const c = (x) => ({ ...x, shy: x.shooter && !x.normal_melee, abilities: new Set(x.abilities) });
 console.log(JSON.stringify(cases.map((k) => {
   const a = c(k.a), b = c(k.b);
-  return [rules.blow(a, b, k.base, { ranged: k.ranged, cells: k.cells, guard: k.defending ? 2 : 1 }), rules.divisor(a, k.hexes, false),
+  return [rules.blow(a, b, k.base, { ranged: k.ranged, cells: k.cells, guard: k.defending ? 2 : 1 }), rules.divisor(a, k.hexes * 4, false),
     rules.lucky(k.luck, k.base, k.roll), rules.armyMorale(a, k.army.map(c))];
 })));
 """

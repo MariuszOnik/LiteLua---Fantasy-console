@@ -15,6 +15,9 @@ Nowy wpis na górze.
 - Zionięcie smoka na heksach (także pułk za celem), płomienie, ostrzeżenie o ogniu po swoich; ikony
   umiejętności, liczb i morale z gry w piaskownicy i bitwie.
 - Odgłosy: jeden na oddział albo każdy żołnierz, do porównania.
+- Suwak wielkości heksa (pola H4 na heks), widok taktyczny z góry, wybór mapy, pierwsza bitwa w wąwozie Mańka.
+- Kronika ruchów, prognoza obrażeń i odwetu, pomoc (H). Orkowie komputera rzucają toporkami: wcześniej atak
+  wręcz zawsze wygrywał w ocenie, bo chodzą dalej, niż rzucają.
 
 ## 2026-12-15 — Odzysk po awarii dysku + mapa w HTML
 

@@ -238,6 +238,23 @@ function hexes(army, closed = () => false, height = null) {
   console.log("dragons' fire, dead before and behind:", foe.join(), "friends", friend.join(), "fireproof", proof.join());
   assert(foe[0] > 8 && foe[1] > 8 && friend[1] > 8 && proof[1] === 0);
 }
+{ // orcs run by the computer throw their axes at who is two hexes before them; deeds are told, forecasts hold
+  let held = 0;
+  for (let i = 0; i < 8; i++) {
+    const b = hexes([[0, "pikeman", 2, 3, 0, 20], [1, "orc", 4, 3, 3, 30]]), [p, o] = b.regiments;
+    b.computer = [false, true];
+    while (b.current !== p) b.defend(b.current);
+    b.defend(p);
+    for (let k = 0; k < 60 * 5 && b.phase !== "shoot"; k++) b.update(1 / 60);
+    assert.strictEqual(b.phase, "shoot"); assert.strictEqual(b.deeds[b.deeds.length - 1].what, "shoot");
+    const f = b.forecast(o, p, true, { edge: 1, steps: 0 });
+    for (let k = 0; k < 60 * 30 && b.phase === "shoot"; k++) b.update(1 / 60);
+    const d = b.deeds.find((e) => e.what === "shoot");
+    assert.strictEqual(d.lost[1], 20 - p.soldiers.length);
+    if (d.lost[1] >= f.dead[0] && d.lost[1] <= f.dead[1]) held++;
+  }
+  assert(held >= 5, `forecast held ${held} of 8`);
+}
 { // the rules of Heroes IV: the dead are as many as the damage reckoned, a shot is answered, whole battles end
   const c = (key, more) => ({ key, many: key, hp: 30, dmg: [4, 4], attack: 10, defense: 10, reach: 100, move: 5, speed: 4, level: 1, alignment: "life", abilities: new Set(), luck: 0, spirit: 0, ...more });
   const bow = c("bow", { shy: true, hexes: 5, shoot: { range: 28, dmg: [4, 4], shots: 12, salvo: Infinity, speed: 15, reload: 1, look: "bolt" } });
@@ -255,8 +272,11 @@ function hexes(army, closed = () => false, height = null) {
   assert.deepStrictEqual(run([[0, c("a"), 3, 3, 0, 30], [1, c("b"), 4, 3, 3, 30]], (b, r, q) => assert(b.attack(r, q, r.hex))), [26, 0, 26, 0]);
   // who strikes first is answered by those left: 26 x 4 = 104
   assert.deepStrictEqual(run([[0, c("a", { abilities: new Set(["first_strike"]) }), 3, 3, 0, 30], [1, c("b"), 4, 3, 3, 30]], (b, r, q) => assert(b.attack(r, q, r.hex))), [27, 14, 26, 0]);
-  // over the field, both shoot; 8 hexes: not halved
+  // over the field, both shoot; 8 hexes of 4 cells: not halved
+  const cells = HEXES.cells; HEXES.cells = 4;
   assert.deepStrictEqual(run([[0, bow, 0, 3, 0, 30], [1, { ...bow }, 8, 3, 3, 30]], (b, r, q) => assert(b.attack(r, q, -1, "shoot"))), [26, 0, 26, 0]);
+  HEXES.cells = cells;                            // 8 of 7 cells are 56: halved
+  assert.deepStrictEqual(run([[0, bow, 0, 3, 0, 30], [1, { ...bow }, 8, 3, 3, 30]], (b, r, q) => assert(b.attack(r, q, -1, "shoot"))), [28, 0, 28, 0]);
   for (let i = 0; i < 2; i++) {
     const b = hexes([[0, c("a"), 2, 1, 0, 20], [0, { ...bow }, 1, 3, 0, 12], [1, c("b", { alignment: "death" }), 7, 2, 3, 20], [1, c("d", { alignment: "life" }), 7, 4, 3, 12]]);
     b.useMix({ ...MIXES["Heroes IV"].options, luck: "h4", morale: i ? "both" : "order" });

@@ -67,12 +67,22 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
 - **Ikony z gry** (`html/data/icons/{ability,stat,morale,luck}`): umiejętności i liczby w piaskownicy, morale
   w podpowiedzi bitwy. W archiwum są też przyciski i kursory bitwy (`layers.button.combat.*`,
   `layers.cursor.combat.*`) — niewyciągnięte.
-- **Miks zasad (`html/rules.js`, pomysł Mańka)**: siedem zasad (obrażenia, taktyka, strzał, odpowiedź na strzał,
-  morale, szczęście, ruch), każda „nasza” albo z H4; gotowe zestawy „Nasze zasady” i „Heroes IV”, własne miksy
+- **Miks zasad (`html/rules.js`, pomysł Mańka)**: sześć zasad (obrażenia, taktyka, strzał, odpowiedź na strzał,
+  morale, szczęście), każda „nasza” albo z H4; gotowe zestawy „Nasze zasady” i „Heroes IV”, własne miksy
   zapisywane w `localStorage` (`heroesds.zasady`); bitwa bierze je przez `battle.useMix`. Wzory H4 zgodne co do
   punktu z `combat/*.lua` (`tests/test_rules_js.py`, 3000 przypadków). Przy „całym oddziale” podpowiedź mówi, ilu
   zginie. Poza H4 zostają: koszt terenu, zwrot pułku i zatrzymanie przed frontem wroga. Jeszcze nie ma:
   czarów, bohaterów i efektów po ciosie (trucizna, ogłuszenie, wampiryzm, hydra, cerber…).
+- **Suwak „pól H4 na jeden heks”** (`HEXES.cells`, domyślnie 7, zestaw „Heroes IV” 4): dzieli naraz ruch i zasięgi
+  z gry, więc wielkość heksa dobiera się jedną liczbą.
+- **Widok taktyczny** (V albo kółko do końca): kamera orto z góry (`view.top`, `terrain.js`), pułki jako ikony,
+  znaki lasu, trudnego terenu i wysokości. Na heksach ikona stoi na środku heksa, bez siatki ikony się rozsuwają.
+- **Co się dzieje**: `battle.deeds` (kto, co, skąd, straty) → lista w panelu i słowa w pasku; pomoc pod H.
+  `forecast()` liczy obrażenia, zabitych i odwet także przy zasadzie „każdy żołnierz osobno” (z pomiaru, ok. 9 na 10).
+- **Mapy**: piaskownica ma wybór mapy (`html/data/maps/list.json`); `make_web_terrain.py <folder> --watch` pilnuje
+  wszystkich `.h4c` w folderze. Mapa wąwozu Mańka: `h4cmp1`.
+- **Pomysł: własny edytor terenu w przeglądarce** (malowanie z przejściami, rzeźbienie, obiekty) z zapisem we
+  własnym formacie; zapis do `.h4c` ryzykowny (5 nieznanych bajtów na pole).
 - **Dalej (Maniek)**: ukrycie w lesie i premia za atak z zasadzki; bohater na polu i pierwsze czary.
 - **Odgłosy**: do wyboru jeden na oddział (domyślnie), każdy żołnierz albo bez. Gra nie ma pliku z ogólnym
   zgiełkiem bitwy (szukane po nazwach); są fanfary (początek, wygrana, przegrana) i 6 utworów (suwak).

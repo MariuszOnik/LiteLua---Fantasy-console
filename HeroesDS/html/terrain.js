@@ -120,6 +120,7 @@ class TerrainView {
     const gl = (this.gl = canvas.getContext("webgl2", { antialias: true, alpha: false }));
     if (!gl) throw new Error("Ta przeglądarka nie ma WebGL2");
     this.cam = { x: 76, z: 76, scale: 1, yaw: H4_YAW, pitch: 38 * Math.PI / 180, ortho: true };
+    this.top = 0; this.boost = 1;                 // 0: the view as chosen .. 1: from straight above, so much larger
     this.show = { cells: false, solid: false, hexes: false };
     this.hexWidth = 128 / PX; this.hover = [-1, -1];
     this.FOV = 35 * Math.PI / 180;
@@ -271,17 +272,22 @@ class TerrainView {
     this.canvas.width = Math.round(this.w * dpr); this.canvas.height = Math.round(this.h * dpr);
   }
 
+  zoom() { return this.cam.scale * Math.pow(this.boost, this.top); }
+
   // scale 1 = one picture pixel on one screen pixel, in both views (at the camera's target)
   matrices() {
-    const c = this.cam, W = this.canvas.width, H = this.canvas.height;
-    const yaw = c.ortho ? H4_YAW : c.yaw, p = c.ortho ? H4_PITCH : c.pitch;
+    const c = this.cam, W = this.canvas.width, H = this.canvas.height, scale = this.zoom();
+    // on the way up the lens grows longer, from straight above there is no perspective: hills do not bend the hexes
+    const flat = c.ortho || this.top >= 1, fov = this.FOV + (0.02 - this.FOV) * this.top;
+    const own = c.ortho ? H4_PITCH : c.pitch;
+    const yaw = c.ortho ? H4_YAW : c.yaw + (H4_YAW - c.yaw) * this.top, p = own + (1.565 - own) * this.top;
     const dir = [Math.sin(yaw) * Math.cos(p), Math.sin(p), Math.cos(yaw) * Math.cos(p)];
-    const dist = c.ortho ? 400 : H / 2 / Math.tan(this.FOV / 2) / (PX * c.scale);
+    const dist = flat ? 400 : H / 2 / Math.tan(fov / 2) / (PX * scale);
     const ty = c.ortho ? 0 : this.map.heightAt(c.x, c.z) * UP;
     this.eye = [c.x + dir[0] * dist, ty + dir[1] * dist, c.z + dir[2] * dist];
-    const hw = W / 2 / (PX * c.scale), hh = H / 2 / (PX * c.scale);
-    const proj = c.ortho ? M4.ortho(-hw, hw, -hh, hh, 1, 800)
-      : M4.perspective(this.FOV, W / H, Math.max(0.2, dist * 0.05), dist + 500);
+    const hw = W / 2 / (PX * scale), hh = H / 2 / (PX * scale);
+    const proj = flat ? M4.ortho(-hw, hw, -hh, hh, 1, 800)
+      : M4.perspective(fov, W / H, Math.max(0.2, dist * 0.05, dist - 300), dist + 500);
     const view = M4.lookAt(this.eye, [c.x, ty, c.z], [0, 1, 0]);
     this.right = [view[0], view[4], view[8]]; this.up = [view[1], view[5], view[9]];
     this.back = [view[2], view[6], view[10]];
@@ -316,7 +322,7 @@ class TerrainView {
       gl.uniform2i(u.hexSize, h.cols, h.rows); gl.uniform2i(u.hover, this.hover[0], this.hover[1]);
       gl.drawElements(gl.TRIANGLES, this.baseCount, gl.UNSIGNED_INT, 0);
     }
-    this.drawSprites(this.objectSprites().concat(this.extra ? this.extra() : []));
+    this.drawSprites((this.top > 0.5 ? [] : this.objectSprites()).concat(this.extra ? this.extra() : []));
   }
 
   // a point moved d towards the camera
@@ -466,7 +472,7 @@ class TerrainView {
     const c = this.cam, n = this.map.size;
     const u = Math.max(-n / 2, Math.min(n / 2, c.x - c.z)), v = Math.max(n / 2, Math.min(n * 1.5, c.x + c.z));
     c.x = (v + u) / 2; c.z = (v - u) / 2;
-    c.scale = Math.max(0.1, Math.min(6, c.scale));
+    c.scale = Math.max(c.min || 0.1, Math.min(6, c.scale));
     c.yaw = Math.max(H4_YAW - 0.6, Math.min(H4_YAW + 0.6, c.yaw));
     c.pitch = Math.max(0.3, Math.min(1.2, c.pitch));
   }

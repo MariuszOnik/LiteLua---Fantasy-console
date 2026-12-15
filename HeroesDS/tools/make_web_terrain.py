@@ -15,7 +15,7 @@ The browser puts the layers of a cell together itself (html/terrain.js), so a pa
 need no new picture.
 
 Usage:
-  python make_web_terrain.py <map.h4c> [--archive heroes4.h4r] [--out html/data]
+  python make_web_terrain.py <map.h4c, or a folder of maps> [--archive heroes4.h4r] [--out html/data]
                              [--watch]    export again whenever the map is saved
 """
 import argparse
@@ -147,6 +147,19 @@ def export_map(path, models, known, out):
           f"{len(objects)} objects, height max {max(data['heights'])} -> {target}")
 
 
+def list_maps(out):
+    """maps/list.json: the names of the maps, the one changed last first (html/piaskownica.html)"""
+    folder = os.path.join(out, "maps")
+    found = [f for f in os.listdir(folder) if f.endswith(".json") and f != "list.json"]
+    rows = []
+    for f in sorted(found, key=lambda f: -os.stat(os.path.join(folder, f)).st_mtime):
+        with open(os.path.join(folder, f), encoding="utf-8") as h:
+            d = json.load(h)
+        rows.append(dict(name=f[:-5], empty=not (d["overlays"] or d["objects"] or max(d["heights"]))))
+    with open(os.path.join(folder, "list.json"), "w", encoding="utf-8") as h:
+        json.dump(rows, h)
+
+
 def main(argv):
     p = argparse.ArgumentParser(description="Heroes IV map -> data for html/teren.html")
     p.add_argument("map")
@@ -158,19 +171,28 @@ def main(argv):
     models = h4objects.Models(assets.archive)
     known = h4objects.names(assets.archive)
     export_terrain(assets, os.path.join(a.out, "terrain"))
-    stamp = os.stat(a.map).st_mtime_ns
-    export_map(a.map, models, known, a.out)
-    while a.watch:                                  # one print a save, seen at once
+    files = lambda: ([os.path.join(a.map, f) for f in sorted(os.listdir(a.map)) if f.lower().endswith(".h4c")]
+                     if os.path.isdir(a.map) else [a.map])
+    stamps = {}
+    while True:                                     # one print a save, seen at once
+        for path in files():
+            try:
+                now = os.stat(path).st_mtime_ns
+                if now == stamps.get(path):
+                    continue
+                if stamps:
+                    time.sleep(0.3)                # let the editor finish writing
+                export_map(path, models, known, a.out)
+                stamps[path] = now
+                list_maps(a.out)
+            except (OSError, EOFError, ValueError) as e:
+                if not a.watch and not os.path.isdir(a.map):
+                    raise
+                print("  waiting:", path, e)       # a half-written file: try again
+        if not a.watch:
+            break
         sys.stdout.flush()
         time.sleep(0.5)
-        try:
-            now = os.stat(a.map).st_mtime_ns
-            if now != stamp:
-                time.sleep(0.3)                    # let the editor finish writing
-                export_map(a.map, models, known, a.out)
-                stamp = now
-        except (OSError, EOFError, ValueError) as e:
-            print("  waiting:", e)                 # a half-written file: try again
 
 
 if __name__ == "__main__":

@@ -23,9 +23,10 @@
   .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; } .tags span { font-size: 12px; border: 1px solid #b89a6a; border-radius: 4px; padding: 0 8px 0 0; cursor: help; display: flex; align-items: center; gap: 6px; background: #e6d5ac; } .tags img { width: 30px; height: 30px; border-radius: 3px 0 0 3px; }
   .numbers label img, #about td img { width: 22px; height: 22px; vertical-align: middle; } #about td img { margin-right: 5px; }
   .tags .works { background: #cfe0a8; border-color: #6c8a3a; } .tags .not { color: #97805e; } .tags .not img { filter: grayscale(0.85); opacity: 0.65; }
-  .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 3px 10px; font-size: 12px; }
+  .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 3px 10px; font-size: 12px; }
   .numbers label { display: flex; align-items: center; gap: 4px; } .numbers label > span { flex: 1; }
   .numbers input[type=number] { width: 50px; font: 13px Georgia, serif; background: #fff8e0; border: 1px solid #b89a6a; }
+  .numbers .hex { font-size: 11px; color: #5a4028; width: 46px; white-space: nowrap; }
   .changed { font-weight: bold; color: #a02a10; }
   #rules { grid-column: 1 / 3; } #rules .numbers { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 22px; font-size: 13px; }
   #rules input[type=range] { width: 100px; } #rules b { width: 36px; text-align: right; }
@@ -47,6 +48,7 @@
 <header><h1>Piaskownica</h1>
   <button id="swap">Zamień strony</button><button id="reset">Jednostki jak w grze</button>
   <label>zasady: <select id="mix"></select></label>
+  <select id="map" title="mapa bitwy"></select>
   <select id="mode"><option value="heksy">na heksach</option><option value="tury">tury bez siatki</option><option value="zywo">na żywo</option></select>
   <button class="go" id="go">Do bitwy!</button></header>
 <main><section id="army0"></section><section id="army1"></section><section id="rules"></section></main>
@@ -90,14 +92,19 @@ const save = () => saveSandbox(box);
 function numbers(r, redraw) {
   const usual = gameNumbers(creatures[r.key]), out = el("div", { class: "numbers" });
   const mark = (label, k) => { label.className = r.numbers[k] === usual[k] ? "" : "changed"; label.title = `w grze: ${usual[k] === true ? "tak" : usual[k] === false ? "nie" : usual[k]}`; };
+  // what the cells of the game come to on our hexes
+  const inHex = () => { for (const l of out.querySelectorAll("[data-k=go], [data-k=far]")) l.querySelector(".hex").textContent = `= ${inHexes(r.numbers[l.dataset.k], box.rules.cells ?? HEXES.cells)} heks.`; };
+  out.inHex = inHex;
   for (const [k, name, min, max] of FIELDS) {
-    const label = el("label", {}, k in STAT_ICON ? el("img", { src: statIcon(k), alt: "" }) : null, el("span", {}, name), el("input", { type: "number", min, max, value: r.numbers[k], oninput(e) {
+    const label = el("label", { "data-k": k }, k in STAT_ICON ? el("img", { src: statIcon(k), alt: "" }) : null, el("span", {}, name), el("input", { type: "number", min, max, value: r.numbers[k], oninput(e) {
       const v = Math.round(+e.target.value);
       if (e.target.value === "" || !Number.isFinite(v)) return;
-      r.numbers[k] = Math.max(min, Math.min(max, v)); mark(label, k); save();
+      r.numbers[k] = Math.max(min, Math.min(max, v)); mark(label, k); inHex(); save();
     }, onchange(e) { e.target.value = r.numbers[k]; } }));
+    if (k === "go" || k === "far") label.append(el("i", { class: "hex" }));
     mark(label, k); out.append(label);
   }
+  inHex();
   for (const [k, name] of SWITCHES) {
     const label = el("label", {}, el("input", { type: "checkbox", checked: r.numbers[k], onchange(e) { r.numbers[k] = e.target.checked; mark(label, k); save(); } }), el("span", {}, name));
     mark(label, k); out.append(label);
@@ -117,6 +124,9 @@ function drawArmy(side) {
       el("p", {}, c.long || c.short), tags(c), numbers(r)));
   }), army.length < 4 ? el("button", { onclick: () => openPicker(side, army.length) }, "+ dodaj pułk") : "");
 }
+
+// {40} in a text: so many of the game's cells, in hexes
+const inCells = (text) => text.replace(/\{(\d+)\}/g, (_, n) => Math.ceil(n / (box.rules.cells ?? HEXES.cells)));
 
 // which set this is: by the rules and in the bar
 function drawSets() {
@@ -154,13 +164,13 @@ function drawRules() {
   for (const rule of RULES) {
     const [, , name, min, max, step] = rule, id = ruleName(rule), value = el("b"), label = el("label");
     const show = () => { const v = box.rules[id] ?? rule.usual; value.textContent = String(v).replace(".", ","); label.className = v === rule.usual ? "" : "changed"; };
-    label.append(el("span", {}, name), el("input", { type: "range", min, max, step, value: box.rules[id] ?? rule.usual, oninput(e) { box.rules[id] = +e.target.value; show(); drawSets(); } }), value);
+    label.append(el("span", {}, name), el("input", { type: "range", min, max, step, value: box.rules[id] ?? rule.usual, oninput(e) { box.rules[id] = +e.target.value; show(); drawSets(); if (id === "cells") { for (const n of document.querySelectorAll(".unit .numbers")) n.inHex(); for (const p of document.querySelectorAll(".option p")) p.textContent = inCells(p.dataset.text); } } }), value);
     label.title = `zwykle: ${rule.usual}`;
     show(); list.append(label);
   }
   const options = OPTIONS.map(([key, name, choices]) => el("div", { class: "option" }, el("b", {}, name), el("div", {},
-    el("div", { class: "choices" }, ...Object.entries(choices).map(([k, [label, about]]) => el("button", { class: box.options[key] === k ? "on" : "", title: about,
-      onclick() { box.options[key] = k; drawRules(); } }, label))), el("p", {}, choices[box.options[key]][1]))));
+    el("div", { class: "choices" }, ...Object.entries(choices).map(([k, [label, about]]) => el("button", { class: box.options[key] === k ? "on" : "", title: inCells(about),
+      onclick() { box.options[key] = k; drawRules(); } }, label))), el("p", { "data-text": choices[box.options[key]][1] }, inCells(choices[box.options[key]][1])))));
   $("rules").replaceChildren(el("h2", {}, "Zasady bitwy"), el("div", { id: "sets" }, el("b", { id: "mixNow" }),
     el("button", { onclick: storeMix }, "Zapisz ten miks…"), el("button", { id: "forget", onclick: forgetMix }, "Usuń miks")), ...options, el("h3", {}, "Liczby"), list);
   drawSets();
@@ -178,8 +188,8 @@ function openPicker(side, i) {
 function about(key) {
   const c = creatures[key], n = gameNumbers(c), row = (a, b, k) => el("tr", {}, el("td", {}, el("img", { src: statIcon(k), alt: "" }), a), el("td", {}, el("b", {}, b)));
   $("about").replaceChildren(icon(key), el("h3", {}, capital(c.name)), el("div", {}, `${REALMS[c.alignment]}, poziom ${c.level}`), el("p", {}, c.long || c.short), tags(c),
-    el("table", {}, row("życie", c.hp, "hp"), row("obrażenia", c.dmg.join("–"), "dmg0"), row("atak", c.attack, "attack"), row("obrona", c.defense, "defense"), row("ruch", `${n.move} heks.`, "move"), row("szybkość", c.speed, "speed"),
-      n.shots ? row("strzały", `${n.shots}, na ${n.range} heks.`, "shots") : ""));
+    el("table", {}, row("życie", c.hp, "hp"), row("obrażenia", c.dmg.join("–"), "dmg0"), row("atak", c.attack, "attack"), row("obrona", c.defense, "defense"), row("ruch", `${n.go} pól = ${inHexes(n.go, box.rules.cells ?? HEXES.cells)} heks.`, "go"), row("szybkość", c.speed, "speed"),
+      n.shots ? row("strzały", `${n.shots}, na ${inHexes(n.far, box.rules.cells ?? HEXES.cells)} heks.`, "shots") : ""));
 }
 function choose(key) {
   const [side, i] = slot;
@@ -198,7 +208,12 @@ const drawAll = () => { drawArmy(0); drawArmy(1); drawRules(); };
   $("swap").onclick = () => { box.armies.reverse(); save(); drawAll(); };
   $("reset").onclick = () => { for (const a of box.armies) for (const r of a) r.numbers = gameNumbers(creatures[r.key]); save(); drawAll(); };
   $("mix").onchange = (e) => takeMix(e.target.value);
-  $("go").onclick = () => { save(); location.href = `starcie.html?piaskownica=1&tryb=${$("mode").value}`; };
+  $("go").onclick = () => { save(); location.href = `starcie.html?piaskownica=1&tryb=${$("mode").value}&mapa=${encodeURIComponent(box.map || "test")}`; };
+  const maps = await fetch("data/maps/list.json", { cache: "no-store" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  if (!maps.some((m) => m.name === box.map)) box.map = maps.some((m) => m.name === "test") || !maps.length ? "test" : maps[0].name;
+  for (const m of maps.length ? maps : [{ name: "test" }]) $("map").append(el("option", { value: m.name }, `mapa: ${m.name}${m.empty ? " (pusta)" : ""}`));
+  $("map").value = box.map;
+  $("map").onchange = () => { box.map = $("map").value; save(); };
   drawAll();
 })().catch((e) => { $("error").textContent = e.message; console.error(e); });
 </script>
