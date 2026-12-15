@@ -31,6 +31,13 @@ utraconych commitów lokalnie w `_odzysk_2XI/UTRACONE_COMMITY.md` (poza repo).
   perspektywa (B); nakładki: romby (G), kolizje jak w edytorze (K), heksy bitwy (H, szerokość
   do wyboru). Brak: mosty (woda pod mostem blokuje), animacje obiektów, poziom podziemi,
   własne malowanie (dobór masek przejść — kiedyś; kodu edytora nie ma ani w odzysku, ani w homm4-mac).
+- **Europa 1700 (`html/index.html`, domyślnie; dawny wymyślony ląd: `?data=data`)**: 31 państw, 275 prowincji, 557 powiatów,
+  pergamin jak dotąd, rzeki, ratusze z Kozaków jako stolice, przeprawy przez cieśniny (`links`), wojna północna od startu.
+  Lista państw, prowincji, mórz i przepraw do poprawiania ręcznie: `scenarios/europa1700.txt`, potem
+  `python -X utf8 tools/make_europe.py html/data/europa-zrodla --houses "C:/gog/Cossacks - Back To War"` (1,5 min).
+  `html/europa/` i źródła są poza gitem; skąd je pobrać: `tools/europe_borders.py`. Granice: Cliopatria, CC BY 4.0 (podpis na
+  stronie musi zostać). Brakuje: miast i fortec poza stolicami, flot, polskich tekstów wieści (są po angielsku), bitew pułkami
+  z Kozaków (armie na razie z jednostek Heroes IV), nazw części powiatów („Rubież północna”).
 - **Próba: pułki z Kozaków na heksach (`html/kozacy.html`)**, bez zasad: muszkieterzy, grenadierzy,
   pikinierzy (z oficerem i doboszem w pierwszym szeregu) i huzarzy; marsz po heksach, obrót, salwa z dymem,
   cios, werbel. Grafika i dźwięki z *Cossacks: Back to War* tylko lokalnie:

@@ -81,7 +81,7 @@ zamek: dobre na miasto albo twierdzę), artyleria, rynek, mury, wieża, port. Na
 - Nie czyta się 14 drobiazgów (studnie, skrzynie, namioty: rodzaje kawałków 38 i 39).
 - Czerwono-różowe paski na murach to barwa gracza (rodzaj 1): da się nią pokazać, czyje jest miasto.
 
-## Europa około 1700 zamiast wymyślonego lądu (pomysł Mańka, 15.12; do decyzji)
+## Europa około 1700 zamiast wymyślonego lądu (zrobione 15.12: rok 1700, patrz `PLAN.md`)
 Sprawdzone: `tools/europe_borders.py 1700 out.png <dane>` rysuje państwa na prawdziwym wybrzeżu z rzekami.
 - **Granice państw**: Cliopatria (Seshat), CC BY 4.0: wolno używać i zmieniać, trzeba podać autorów, licencję i zmiany.
   Każdy rok osobno, więc można wybrać np. 1650 albo 1700. Granice są uproszczone.

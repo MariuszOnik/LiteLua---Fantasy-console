@@ -56,8 +56,8 @@ class MapView3D {
     this.world = world;
     this.cam = { tx: 0, tz: 0, dist: 110, yaw: 0, ortho: true };
     this.FOV = 35 * DEG;
-    this.DMIN = 5; this.DMAX = 150;
-    const gl = (this.gl = canvas.getContext("webgl", { antialias: true }));
+    this.DMIN = 5; this.DMAX = Math.max(150, world * 1.6);
+    const gl = (this.gl = canvas.getContext("webgl2", { antialias: true }) || canvas.getContext("webgl", { antialias: true }));
     if (!gl) throw new Error("Brak WebGL w tej przeglądarce");
     const sh = (type, src) => {
       const s = gl.createShader(type);

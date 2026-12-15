@@ -1,0 +1,416 @@
+# Europa, rok 1700: państwa i prowincje mapy strategicznej (tools/make_europe.py).
+# Można zmieniać: po zmianie uruchomić skrypt jeszcze raz. Nazwy najwyżej 23 bajty (polska litera = 2).
+#
+# państwo: = id | nazwa | kolor | budynek stolicy z Kozaków | miasto (= małe państwo, samo nie zaczyna wojen)
+# prowincja: nazwa | stolica | długość | szerokość geograficzna   (pierwsza prowincja = stolica państwa)
+
+= polska | Rzeczpospolita | 214 70 84 | cpl
+Mazowsze | Warszawa | 21.01 | 52.23
+Małopolska | Kraków | 19.94 | 50.06
+Wielkopolska | Poznań | 16.93 | 52.41
+Kujawy | Bydgoszcz | 18.30 | 53.00
+Prusy Królewskie | Gdańsk | 18.60 | 54.25
+Sieradzkie | Sieradz | 18.90 | 51.55
+Sandomierskie | Sandomierz | 21.40 | 50.80
+Lubelskie | Lublin | 22.57 | 51.25
+Podlasie | Bielsk Podlaski | 22.90 | 52.95
+Ruś Czerwona | Lwów | 23.90 | 49.60
+Wołyń | Łuck | 25.60 | 50.75
+Podole | Kamieniec Podolski | 26.90 | 49.00
+Bracławskie | Bracław | 28.90 | 48.80
+Kijowskie | Żytomierz | 29.00 | 50.35
+Litwa | Wilno | 25.28 | 54.69
+Żmudź | Rosienie | 22.60 | 55.60
+Grodzieńskie | Grodno | 24.00 | 53.60
+Polesie | Pińsk | 26.10 | 52.15
+Białoruś | Mińsk | 27.56 | 53.70
+Połockie | Połock | 28.80 | 55.50
+Witebskie | Witebsk | 30.10 | 54.90
+Mścisławskie | Mohylew | 30.60 | 53.60
+Homelskie | Homel | 30.40 | 52.30
+Kurlandia | Mitawa | 23.20 | 56.65
+Inflanty Polskie | Dyneburg | 27.00 | 56.30
+
+= rosja | Rosja | 92 140 84 | rus
+Moskiewskie | Moskwa | 37.62 | 55.75
+Nowogród | Nowogród Wielki | 31.60 | 58.40
+Psków | Psków | 28.60 | 57.50
+Smoleńskie | Smoleńsk | 32.60 | 54.90
+Twerskie | Twer | 35.50 | 57.00
+Jarosławskie | Jarosław | 39.90 | 57.60
+Wołogda | Wołogda | 40.50 | 59.60
+Ołoniec | Ołoniec | 34.50 | 61.50
+Karelia Rosyjska | Kem | 33.50 | 64.80
+Archangielsk | Archangielsk | 41.00 | 64.20
+Ustiug | Wielki Ustiug | 46.30 | 60.80
+Wiatka | Chłynów | 49.50 | 58.60
+Niżny Nowogród | Niżny Nowogród | 44.00 | 56.30
+Kazańskie | Kazań | 49.00 | 55.60
+Symbirsk | Symbirsk | 47.50 | 54.10
+Riazańskie | Riazań | 40.30 | 54.40
+Tulskie | Tuła | 37.50 | 53.80
+Briańsk | Briańsk | 34.40 | 53.10
+Biełgorod | Kursk | 36.60 | 51.40
+Tambow | Tambow | 41.60 | 52.60
+Woroneż | Woroneż | 39.40 | 51.40
+Penza | Penza | 45.00 | 53.10
+Saratów | Saratów | 45.80 | 51.50
+Carycyn | Carycyn | 45.00 | 49.30
+Astrachań | Astrachań | 47.80 | 46.60
+Półwysep Kolski | Koła | 34.00 | 67.80
+Peczora | Ust-Cylma | 51.00 | 65.40
+Wielki Perm | Czerdyń | 55.00 | 60.50
+Baszkiria | Ufa | 54.50 | 54.60
+Kozacy Dońscy | Czerkask | 41.00 | 48.20
+
+= szwecja | Szwecja | 70 118 190 | csw
+Uppland | Sztokholm | 17.80 | 59.50
+Gotlandia Wschodnia | Norrköping | 15.70 | 58.30
+Gotlandia Zachodnia | Göteborg | 12.60 | 58.20
+Smalandia | Kalmar | 15.40 | 57.00
+Skania | Malmö | 13.60 | 55.90
+Dalarna | Falun | 14.60 | 60.80
+Norrland | Sundsvall | 16.60 | 62.60
+Västerbotten | Umeå | 19.00 | 64.40
+Laponia | Torneå | 21.50 | 66.80
+Finlandia | Turku | 22.80 | 60.90
+Tavastia | Helsinki | 25.20 | 61.30
+Ostrobotnia | Vaasa | 23.20 | 63.00
+Kajana | Oulu | 26.80 | 64.80
+Sawonia | Kuopio | 28.00 | 62.60
+Karelia | Wyborg | 29.60 | 61.20
+Ingria | Narwa | 29.80 | 59.40
+Estonia | Rewel | 25.20 | 59.00
+Inflanty | Ryga | 25.40 | 57.50
+Pomorze Szwedzkie | Szczecin | 13.60 | 53.85
+Brema | Stade | 9.10 | 53.40
+
+= dania | Dania i Norwegia | 222 138 92 | ceda
+Zelandia | Kopenhaga | 11.90 | 55.50
+Jutlandia | Aarhus | 9.30 | 56.40
+Szlezwik-Holsztyn | Flensburg | 9.20 | 55.00
+Islandia | Reykjavik | -20.00 | 64.50
+Akershus | Christiania | 10.60 | 60.40
+Agder | Kristiansand | 7.90 | 58.80
+Bergen | Bergen | 6.30 | 60.90
+Trøndelag | Trondheim | 10.90 | 63.40
+Nordland | Bodø | 14.60 | 66.60
+
+= prusy | Brandenburgia-Prusy | 88 96 120 | evr
+Brandenburgia | Berlin | 13.40 | 52.52
+Nowa Marchia | Landsberg | 15.10 | 52.80
+Pomorze Tylne | Kołobrzeg | 16.00 | 54.00
+Prusy Książęce | Królewiec | 20.90 | 54.40
+Magdeburg | Magdeburg | 11.70 | 52.20
+Kleve i Mark | Kleve | 7.20 | 51.60
+
+= saksonia | Saksonia | 224 196 70 | ces
+Drezno | Drezno | 13.74 | 51.05
+Lipsk | Lipsk | 12.40 | 51.30
+Łużyce | Budziszyn | 14.60 | 51.35
+Turyngia | Erfurt | 11.00 | 50.95
+
+= austria | Austria | 236 226 214 | cau
+Austria | Wiedeń | 16.00 | 48.20
+Górna Austria | Linz | 14.10 | 48.20
+Styria | Graz | 15.30 | 47.10
+Karyntia i Kraina | Lublana | 14.40 | 46.10
+Tyrol | Innsbruck | 11.40 | 47.10
+Czechy | Praga | 14.43 | 50.00
+Morawy | Brno | 16.80 | 49.40
+Śląsk | Wrocław | 17.03 | 51.00
+Górny Śląsk | Opole | 18.20 | 50.20
+Górne Węgry | Preszburg | 18.20 | 48.50
+Spisz i Koszyce | Koszyce | 21.00 | 48.60
+Zadunaje | Székesfehérvár | 17.90 | 46.90
+Wielka Nizina | Buda | 20.00 | 47.00
+Debreczyn | Debreczyn | 21.80 | 47.40
+Siedmiogród | Kluż | 23.60 | 46.80
+Ziemia Seklerów | Braszów | 25.20 | 46.10
+Chorwacja | Zagrzeb | 15.90 | 45.50
+Slawonia | Osijek | 18.20 | 45.45
+
+= bawaria | Bawaria | 120 170 214 | ceba
+Górna Bawaria | Monachium | 11.70 | 48.10
+Dolna Bawaria | Landshut | 12.60 | 48.70
+Górny Palatynat | Amberg | 11.90 | 49.40
+
+= rzesza | Księstwa Rzeszy | 176 166 128 | dos | miasto
+Frankonia | Norymberga | 10.60 | 49.60
+Szwabia | Augsburg | 10.20 | 47.90
+Wirtembergia | Stuttgart | 9.20 | 49.00
+Badenia | Karlsruhe | 8.20 | 48.80
+Palatynat | Heidelberg | 8.30 | 49.50
+Hesja | Kassel | 9.30 | 50.90
+Nadrenia | Kolonia | 6.90 | 50.60
+Westfalia | Paderborn | 8.60 | 51.80
+Hanower | Hanower | 9.80 | 52.40
+Meklemburgia | Schwerin | 11.80 | 53.70
+Salzburg | Salzburg | 13.10 | 47.50
+
+= holandia | Holandia | 196 110 150 | ceh
+Holandia | Amsterdam | 4.80 | 52.20
+Fryzja | Groningen | 6.30 | 53.00
+Geldria | Arnhem | 6.00 | 52.10
+
+= anglia | Anglia | 170 62 120 | ceb
+Anglia Południowa | Londyn | -0.50 | 51.40
+Kent i Sussex | Dover | 0.80 | 51.10
+Anglia Wschodnia | Norwich | 0.90 | 52.50
+Kornwalia i Devon | Plymouth | -4.00 | 50.70
+Zachodnia Anglia | Bristol | -2.40 | 51.30
+Walia | Cardiff | -3.70 | 52.20
+Środkowa Anglia | Birmingham | -1.60 | 52.70
+Lancashire | Liverpool | -2.60 | 54.10
+Yorkshire | York | -1.10 | 54.00
+Northumbria | Newcastle | -1.90 | 55.10
+Lowlands | Edynburg | -3.70 | 55.60
+Highlands | Inverness | -4.50 | 57.30
+Leinster | Dublin | -6.80 | 52.90
+Munster | Cork | -8.70 | 52.10
+Connacht | Galway | -8.90 | 53.60
+Ulster | Belfast | -6.90 | 54.60
+
+= francja | Francja | 84 92 176 | cef2
+Île-de-France | Paryż | 2.35 | 48.86
+Pikardia | Amiens | 2.60 | 50.00
+Normandia | Rouen | 0.10 | 49.00
+Bretania | Rennes | -2.90 | 48.20
+Andegawenia | Angers | -0.60 | 47.50
+Orlean | Orlean | 1.90 | 47.60
+Szampania | Reims | 4.40 | 48.80
+Burgundia | Dijon | 4.70 | 47.20
+Franche-Comté | Besançon | 6.20 | 47.20
+Alzacja | Strasburg | 7.60 | 48.40
+Poitou | Poitiers | -0.10 | 46.50
+Berry | Bourges | 2.40 | 46.90
+Owernia | Clermont | 3.00 | 45.60
+Limousin | Limoges | 1.40 | 45.60
+Lyonnais | Lyon | 4.70 | 45.70
+Delfinat | Grenoble | 5.50 | 45.00
+Gujenna | Bordeaux | -0.30 | 44.70
+Gaskonia | Bajonna | 0.00 | 43.70
+Langwedocja | Tuluza | 1.90 | 43.60
+Sewenny | Montpellier | 3.80 | 44.00
+Prowansja | Marsylia | 5.80 | 43.70
+Roussillon | Perpignan | 2.60 | 42.60
+
+= lotaryngia | Lotaryngia | 200 150 170 | dof2 | miasto
+Lotaryngia | Nancy | 6.20 | 48.60
+
+= hiszpania | Hiszpania | 228 178 60 | cei
+Nowa Kastylia | Madryt | -3.70 | 40.30
+Stara Kastylia | Burgos | -3.90 | 42.20
+León | León | -5.70 | 42.40
+Galicja | Santiago | -8.10 | 42.80
+Asturia | Oviedo | -5.80 | 43.30
+Kraj Basków | Bilbao | -2.60 | 43.00
+Nawarra | Pampeluna | -1.60 | 42.60
+Aragonia | Saragossa | -0.70 | 41.50
+Katalonia | Barcelona | 1.60 | 41.80
+Walencja | Walencja | -0.60 | 39.40
+Murcja | Murcja | -1.50 | 38.20
+La Mancha | Ciudad Real | -3.20 | 39.00
+Estremadura | Badajoz | -6.10 | 39.20
+Andaluzja | Sewilla | -5.60 | 37.50
+Grenada | Grenada | -3.60 | 37.20
+Baleary | Palma | 2.95 | 39.60
+Sardynia | Cagliari | 9.00 | 40.00
+Sycylia | Palermo | 14.10 | 37.60
+Kalabria | Cosenza | 16.40 | 39.00
+Apulia | Bari | 16.60 | 40.90
+Neapol | Neapol | 14.40 | 41.10
+Abruzja | L'Aquila | 13.90 | 42.20
+Mediolan | Mediolan | 9.20 | 45.40
+Flandria | Bruksela | 4.10 | 50.90
+Luksemburg | Luksemburg | 5.90 | 49.90
+
+= portugalia | Portugalia | 60 140 120 | cpo
+Estremadura Portugalska | Lizbona | -8.80 | 39.30
+Porto i Minho | Porto | -8.30 | 41.30
+Beira | Coimbra | -7.80 | 40.40
+Alentejo | Évora | -7.90 | 38.30
+
+= szwajcaria | Szwajcaria | 200 84 70 | swzcen
+Berno | Berno | 7.40 | 46.80
+Zurych | Zurych | 8.70 | 47.30
+Gryzonia | Chur | 9.50 | 46.70
+
+= piemont | Sabaudia | 110 130 200 | cep
+Piemont | Turyn | 7.70 | 44.90
+Sabaudia | Chambéry | 6.50 | 45.60
+Nicea | Nicea | 7.20 | 44.10
+
+= wenecja | Wenecja | 150 84 130 | cev
+Wenecja Euganejska | Wenecja | 12.00 | 45.50
+Lombardia Wenecka | Brescia | 10.30 | 45.50
+Friuli i Istria | Udine | 13.20 | 46.00
+Dalmacja | Split | 16.40 | 43.70
+Morea | Nauplion | 22.20 | 37.50
+
+= genua | Genua | 214 206 196 | cep | miasto
+Liguria | Genua | 9.00 | 44.40
+Korsyka | Bastia | 9.10 | 42.20
+
+= toskania | Włochy Środkowe | 170 140 90 | dop | miasto
+Toskania | Florencja | 11.20 | 43.40
+Parma i Modena | Modena | 10.60 | 44.60
+
+= papiestwo | Państwo Kościelne | 240 222 140 | cev | miasto
+Lacjum | Rzym | 12.50 | 41.90
+Romania i Marche | Ankona | 13.10 | 43.40
+Bolonia | Bolonia | 11.60 | 44.60
+
+= turcja | Turcja | 120 160 70 | cet
+Tracja | Stambuł | 28.60 | 41.20
+Rumelia | Edirne | 26.20 | 41.60
+Bułgaria | Sofia | 23.80 | 42.80
+Sylistria | Sylistria | 27.00 | 43.70
+Widyń | Widyń | 23.30 | 43.70
+Dobrudża | Konstanca | 28.50 | 44.50
+Jedysan | Oczaków | 30.60 | 46.60
+Budziak | Akerman | 29.20 | 46.10
+Serbia | Belgrad | 20.90 | 44.20
+Banat | Temeszwar | 21.20 | 45.60
+Kosowo | Prisztina | 21.10 | 42.60
+Bośnia | Sarajewo | 17.90 | 44.20
+Hercegowina | Mostar | 18.50 | 43.10
+Albania | Durrës | 20.00 | 41.20
+Macedonia | Saloniki | 22.50 | 41.00
+Epir | Janina | 20.90 | 39.70
+Tesalia | Larysa | 22.20 | 39.50
+Grecja Środkowa | Ateny | 23.30 | 38.40
+Kreta | Kandia | 24.90 | 35.20
+Wyspy Egejskie | Chios | 26.10 | 38.40
+Myzja | Bursa | 28.70 | 39.80
+Jonia | Smyrna | 28.00 | 38.30
+Karia i Licja | Antalya | 29.70 | 37.00
+Frygia | Kütahya | 30.60 | 39.00
+Bitynia | Izmit | 31.00 | 40.70
+Angora | Ankara | 33.00 | 39.80
+Paflagonia | Kastamonu | 34.00 | 41.30
+Karaman | Konya | 32.80 | 37.70
+Kapadocja | Kayseri | 35.50 | 38.70
+Sivas | Sivas | 37.00 | 39.90
+Pont | Trapezunt | 38.90 | 40.70
+Cylicja | Adana | 35.40 | 37.00
+Syria Północna | Aleppo | 37.20 | 36.00
+Armenia Turecka | Erzurum | 40.90 | 39.60
+Diyarbakır | Diyarbakır | 39.80 | 37.80
+Syria Południowa | Damaszek | 36.50 | 33.50
+Palestyna | Jerozolima | 35.20 | 31.80
+Egipt | Kair | 31.20 | 30.10
+Cyrenajka | Bengazi | 21.50 | 32.20
+Trypolitania | Trypolis | 13.50 | 32.50
+Cypr | Nikozja | 33.20 | 35.00
+
+= moldawia | Mołdawia | 180 110 70 | vngcen | miasto
+Mołdawia Górna | Jassy | 26.90 | 47.50
+Mołdawia Dolna | Gałacz | 27.80 | 46.40
+
+= woloszczyzna | Wołoszczyzna | 136 100 150 | vngcen | miasto
+Muntenia | Bukareszt | 26.10 | 44.80
+Oltenia | Krajowa | 23.90 | 44.70
+
+= krym | Chanat Krymski | 70 160 150 | cet
+Krym | Bakczysaraj | 34.10 | 45.20
+Taurydy | Perekop | 34.60 | 46.70
+Kubań | Temriuk | 38.80 | 45.50
+Nogajowie | Azow | 41.30 | 46.50
+
+= ukraina | Kozacy | 210 160 40 | cur
+Hetmańszczyzna | Baturyn | 32.60 | 51.10
+Połtawa | Połtawa | 33.80 | 49.80
+Zaporoże | Sicz | 34.60 | 48.10
+Ukraina Słobodzka | Charków | 36.60 | 49.60
+
+= kalmucja | Chanat Kałmucki | 170 120 110 | dal | miasto
+Kałmucja | Elista | 44.80 | 46.60
+
+= kaukaz | Księstwa Gruzji | 150 150 170 | dal | miasto
+Gruzja | Tyflis | 43.00 | 42.20
+
+= algier | Algier | 70 130 110 | cal
+Algier | Algier | 3.00 | 36.20
+Oran | Oran | -0.30 | 35.30
+Konstantyna | Konstantyna | 6.50 | 36.10
+
+= tunis | Tunis | 200 120 60 | cal | miasto
+Tunis | Tunis | 9.60 | 36.20
+
+= maroko | Maroko | 160 60 60 | cal | miasto
+Fez | Fez | -4.80 | 34.40
+
+# morza (strefy, w których kiedyś popłyną floty): ~ nazwa | długość | szerokość
+~ Morze Norweskie | 4 | 65
+~ Morze Północne | 3 | 57
+~ Ławica Dogger | 2.5 | 54
+~ Skagerrak | 9.5 | 57.8
+~ Kattegat | 11.4 | 56.8
+~ Bałtyk Zachodni | 13.5 | 54.8
+~ Bałtyk Środkowy | 19 | 56
+~ Zatoka Ryska | 23.5 | 57.8
+~ Zatoka Fińska | 25.5 | 59.8
+~ Zatoka Botnicka | 19.5 | 61.8
+~ Botnik Północny | 22.5 | 64.5
+~ Morze Białe | 37.5 | 65.5
+~ Kanał La Manche | -1.5 | 50.1
+~ Morze Celtyckie | -7.5 | 50
+~ Morze Irlandzkie | -5 | 53.7
+~ Hebrydy | -8.5 | 57
+~ Atlantyk Północny | -13 | 54
+~ Zatoka Biskajska | -5 | 45.5
+~ Atlantyk | -11.5 | 41.5
+~ Zatoka Kadyksu | -8.5 | 36.3
+~ Morze Alborańskie | -2.5 | 36
+~ Morze Balearskie | 1.2 | 39.8
+~ Zatoka Lwia | 4.5 | 42.3
+~ Morze Algierskie | 5.5 | 38.3
+~ Morze Liguryjskie | 8.8 | 43.5
+~ Morze Tyrreńskie | 12 | 40
+~ Cieśnina Sycylijska | 11.8 | 36.5
+~ Adriatyk Północny | 13.8 | 44.4
+~ Adriatyk Południowy | 17.8 | 42
+~ Morze Jońskie | 18.5 | 38
+~ Morze Libijskie | 19.5 | 35
+~ Morze Egejskie | 25 | 39.3
+~ Morze Kreteńskie | 25 | 36.2
+~ Morze Lewantyńskie | 31 | 35.3
+~ Morze Marmara | 28.2 | 40.75
+~ Morze Czarne Zach. | 30.5 | 43.5
+~ Morze Czarne Wsch. | 36.5 | 43.3
+~ Morze Azowskie | 36.8 | 46.1
+~ Morze Kaspijskie | 47.8 | 44.8
+~ Ładoga | 31.5 | 60.9
+~ Onega | 35.5 | 61.7
+~ Wener | 13.3 | 58.9
+
+# przeprawy przez cieśniny: > miasto | miasto (armia przechodzi jak do sąsiada)
+> Dover | 1.0 | 51.15 | Calais | 1.9 | 50.85
+> Plymouth | -4.0 | 50.5 | Brest | -4.0 | 48.5
+> Holyhead | -4.2 | 53.1 | Dublin | -6.4 | 53.2
+> Stranraer | -4.9 | 55.2 | Belfast | -6.1 | 54.5
+> Aarhus | 10.1 | 56.1 | Kopenhaga | 11.6 | 55.6
+> Kopenhaga | 12.2 | 55.7 | Malmö | 13.2 | 55.7
+> Stralsund | 13.1 | 54.2 | Malmö | 13.6 | 55.6
+> Frederikshavn | 10.3 | 57.3 | Kristiansand | 8.4 | 58.4
+> Sztokholm | 18.2 | 59.5 | Turku | 22.0 | 60.5
+> Rewel | 24.7 | 59.3 | Helsinki | 24.9 | 60.4
+> Gibraltar | -5.5 | 36.3 | Tanger | -5.5 | 35.3
+> Kartagina | -1.0 | 37.8 | Oran | -0.6 | 35.6
+> Barcelona | 2.1 | 41.5 | Palma | 2.95 | 39.65
+> Walencja | -0.3 | 39.4 | Palma | 2.9 | 39.55
+> Genua | 9.0 | 44.5 | Bastia | 9.3 | 42.7
+> Ajaccio | 9.1 | 41.7 | Sassari | 9.0 | 40.8
+> Cagliari | 9.1 | 39.3 | Tunis | 9.8 | 37.0
+> Reggio | 16.1 | 38.2 | Mesyna | 15.1 | 37.9
+> Palermo | 12.9 | 37.8 | Tunis | 10.6 | 36.7
+> Bari | 18.0 | 40.3 | Durrës | 19.6 | 40.9
+> Ankona | 13.5 | 43.5 | Split | 16.2 | 43.7
+> Stambuł | 28.6 | 41.2 | Izmit | 30.0 | 40.8
+> Gallipoli | 26.8 | 40.7 | Bursa | 27.2 | 40.1
+> Smyrna | 27.2 | 38.4 | Chios | 26.1 | 38.4
+> Nauplion | 22.6 | 36.8 | Kandia | 24.0 | 35.3
+> Ateny | 23.8 | 38.1 | Nauplion | 22.6 | 37.7
+> Antalya | 32.6 | 36.3 | Nikozja | 33.1 | 35.1
+> Kercz | 35.9 | 45.2 | Temriuk | 37.6 | 45.2

@@ -42,3 +42,5 @@ tests/carts/sound/music/rock.wav
 # Cossacks art for the 3D test (D60): made locally by tools/cossacks_atlas.py
 /tests/carts/army3d/gfx/soldier*.png
 /tests/carts/army3d/src/
+# the map of Europe in 1700: made by HeroesDS/tools/make_europe.py
+/HeroesDS/html/europa/

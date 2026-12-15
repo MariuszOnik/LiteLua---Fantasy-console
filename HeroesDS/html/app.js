@@ -2,10 +2,11 @@
 // tinted by the counties' owners, fog of war, heroes marching county by county, battles,
 // the computer's turn, diplomacy. The rules are world/world.lua and combat/*.lua,
 // unchanged, run by fengari (Lua in JavaScript) through game.lua; this file only draws.
-// Data: ./data/ = the romfs of a 3DS build (?data=<folder>: a map of make_m3.py --out).
+// Data: ./europa/ = Europe in 1700 (tools/make_europe.py); ?data=data: the invented land of the
+// 3DS build, ?data=<folder>: a map of make_m3.py --out.
 "use strict";
 
-const DATA = (new URLSearchParams(location.search).get("data") || "data").replace(/\/?$/, "/");
+let DATA = (new URLSearchParams(location.search).get("data") || "europa").replace(/\/?$/, "/");
 const COMBAT = ["num", "rng", "stats", "grid", "hex", "board", "damage", "magic", "casting",
   "heroes", "abilities", "ai", "battle"];
 const RES_PL = { gold: "złoto", wood: "drewno", ore: "ruda", crystal: "kryształ", sulfur: "siarka",
@@ -21,7 +22,7 @@ const S = {
   hero: 0, county: -1, view: "hero", why: "", trails: [], lastNews: [],
 };
 
-const fetchOk = async (path) => { const r = await fetch(path); if (!r.ok) throw new Error("Brak pliku " + path); return r; };
+const fetchOk = async (path) => { const r = await fetch(path, { cache: "no-cache" }); if (!r.ok) throw new Error("Brak pliku " + path); return r; };
 const fetchBuf = async (p) => (await fetchOk(p)).arrayBuffer();
 const fetchText = async (p) => (await fetchOk(p)).text();
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -48,12 +49,15 @@ const G = (fn, ...args) => JSON.parse(luaRun(`return require("game").${fn}(${arg
 
 // --- loading ---------------------------------------------------------------------------
 async function load() {
+  // without Europe on the disk: the invented land
+  if (DATA === "europa/" && !(await fetch(DATA + "scenario.lua")).ok) DATA = "data/";
   S.map = parseMap3d(await fetchBuf(DATA + "map3d.bin"));
   S.scen = parseLuaData(await fetchText(DATA + "scenario.lua"));
   S.style = parseLuaData(await fetchText(DATA + "style.lua"));
   const { h, regions, counties } = S.map;
   const provById = new Map(S.scen.provinces.map((p) => [p.id, p]));
   regions.forEach((r) => { const p = provById.get(r.id); if (p && p.name) r.name = p.name; });
+  for (const c of S.scen.counties || []) if (counties[c.id] && c.name) counties[c.id].name = c.name;
   const realmIndex = new Map(S.scen.realms.map((r, i) => [r.id, i]));
   const owner = regions.map((r) => {
     if (r.kind !== 0) return -1;
@@ -80,6 +84,13 @@ async function load() {
   await new Promise((r) => setTimeout(r));
   S.next = countyNeighbours(S.ids, S.N, counties.length);
   S.middles = countyMiddles(S.ids, S.N, counties.length);
+  for (const [a, b] of S.scen.links || []) { S.next[a].push(b); S.next[b].push(a); }   // straits
+  S.houses = S.scen.realms.map((r) => {
+    if (!r.house) return null;
+    const im = new Image();
+    im.onload = draw; im.src = `data/houses/${r.house}.png`;
+    return im;
+  });
 
   info.textContent = "Zasady gry (Lua)…";
   let pre = "";
@@ -112,7 +123,8 @@ async function load() {
   view = new MapView3D(document.getElementById("gl"), h.world);
   if (new URLSearchParams(location.search).get("rzut") === "3d") view.cam.ortho = false;   // ?rzut=3d
   fitView();
-  if (S.hero) centreOn(S.st.heroes[S.hero - 1].county, 45);
+  if (S.hero) centreOn(S.st.heroes[S.hero - 1].county, S.scen.links ? 70 : 45);
+  if (S.scen.credits) document.getElementById("status").append(" · " + S.scen.credits);
   repaint();
 }
 
@@ -215,25 +227,110 @@ function drawNow() {
   const dpr = window.devicePixelRatio || 1;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, innerWidth, innerHeight);
+  named = [];
+  straits();
+  houses();
   labels();
   trails();
   pawns();
 }
 
+// straits an army crosses, as dotted lines from shore to shore
+function straits() {
+  ctx.save();
+  ctx.setLineDash([2, 5]); ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.strokeStyle = "rgba(62,38,20,.65)";
+  for (const [a, b, x, z, x2, z2] of S.scen.links || []) {
+    if (!S.seen[a] && !S.seen[b]) continue;
+    const p = view.project(x, 0, z), q = view.project(x2, 0, z2);
+    if (offScreen(p) && offScreen(q) || !p || !q) continue;
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]);
+    ctx.quadraticCurveTo((p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - Math.hypot(p[0] - q[0], p[1] - q[1]) * 0.15, q[0], q[1]);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const houseWidth = (f, s) => Math.max(26, Math.min(150, s * 3.6)) * (S.scen.realms[f].city ? 0.75 : 1);
+const hasHouse = (f) => S.houses[f] && S.houses[f].complete && S.houses[f].naturalWidth > 0;
+
+// names do not lie on one another: a name moves a little up or down, or is left out
+let named = [];
+function room(text, x, y, size) {
+  const w = ctx.measureText(text).width / 2 + 3, h = size * 0.5;
+  for (const up of [0, 1.1, -1.1, 2.2, 3.3]) {
+    const at = y + up * size;
+    if (named.some((n) => Math.abs(n[0] - x) < n[2] + w && Math.abs(n[1] - at) < n[3] + h)) continue;
+    named.push([x, at, w, h]);
+    return at;
+  }
+  return null;
+}
+
+// every realm's capital: its own town hall (Cossacks: Back to War; tools/make_europe.py --houses)
+function houses() {
+  const at = [];
+  S.st.realms.forEach((r, f) => {
+    const im = S.houses[f], c = r.capital;
+    if (!hasHouse(f) || c === undefined || c === null || !S.seen[c]) return;
+    const [x, z] = middleOf(c), p = view.project(x, 0, z);
+    if (!offScreen(p)) at.push([im, p, houseWidth(f, view.scaleAt(x, z))]);
+  });
+  ctx.imageSmoothingQuality = "high";
+  for (const [im, p, w] of at.sort((a, b) => a[1][1] - b[1][1])) {
+    const h = w * im.naturalHeight / im.naturalWidth;
+    ctx.drawImage(im, p[0] - w * 0.56, p[1] - h * 0.82, w, h);
+    named.push([p[0], p[1] - h * 0.3, w * 0.36, h * 0.42]);
+  }
+}
+
+// far away the realms' names over their land, instead of the provinces'
+function realmNames() {
+  const sum = new Map();
+  S.map.counties.forEach((c, k) => {
+    const o = S.st.owners[k];
+    if (o < 0 || !S.seen[k]) return;
+    if (!sum.has(o)) sum.set(o, []);
+    sum.get(o).push(middleOf(k));
+  });
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  for (const [o, pts] of [...sum].sort((a, b) => b[1].length - a[1].length)) {
+    // the middle of most of the land: islands far away do not pull the name into the sea
+    const med = [0, 1].map((i) => pts.map((p) => p[i]).sort((a, b) => a - b)[pts.length >> 1]);
+    const [x, z] = pts.reduce((b, p) => (Math.hypot(p[0] - med[0], p[1] - med[1]) < Math.hypot(b[0] - med[0], b[1] - med[1]) ? p : b));
+    const p = view.project(x, 0, z), s = view.scaleAt(x, z);
+    if (offScreen(p)) continue;
+    const size = Math.max(10, Math.min(34, s * (0.75 + Math.sqrt(pts.length) * 0.28))), text = S.scen.realms[o].name.toUpperCase();
+    ctx.font = `bold ${Math.round(size)}px Georgia`;
+    const y = room(text, p[0], p[1] + size, size);
+    if (y === null) continue;
+    ctx.lineWidth = size / 5; ctx.strokeStyle = "rgba(240,224,186,.55)"; ctx.strokeText(text, p[0], y);
+    ctx.fillStyle = "rgba(52,30,12,.92)"; ctx.fillText(text, p[0], y);
+  }
+}
+
 // names lie on the map where the 3DS put them; their size follows the distance
 function labels() {
-  const v = S.style.view;
+  const v = S.style.view, big = !!S.scen.links;       // big: a map with many provinces
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  if (big && view.scaleAt(view.cam.tx, view.cam.tz) < 15) { realmNames(); return; }
+  if (big) provinceNames();
   ctx.fillStyle = `rgb(${v.labels.county})`;
   S.map.counties.forEach((c, k) => {
     if (!c.vcount || !S.seen[k]) return;
     const s = view.scaleAt(c.cx, c.cz);
-    if (s < 14) return;   // as K_COUNTY: counties' names only up close
+    if (s < (big ? 30 : 14)) return;   // as K_COUNTY: counties' names only up close
     const p = view.project(c.cx, 0, c.cz);
     if (offScreen(p)) return;
     ctx.font = `italic ${Math.round(Math.min(15, s * 0.5))}px Georgia`;
-    ctx.fillText(c.name, p[0], p[1] + Math.min(16, s * 0.55));
+    const y = p[1] + Math.min(16, s * 0.55);
+    if (!big) ctx.fillText(c.name, p[0], y);
+    else if (c.name !== S.map.regions[c.region].name) { const q = room(c.name, p[0], y, 14); if (q !== null) ctx.fillText(c.name, p[0], q); }
   });
+  if (!big) provinceNames();
+}
+
+function provinceNames() {
+  const v = S.style.view, big = !!S.scen.links;
   const seenRegion = new Uint8Array(S.map.regions.length);
   S.map.counties.forEach((c, k) => { if (S.seen[k]) seenRegion[c.region] = 1; });
   ctx.fillStyle = `rgb(${v.labels.province})`;
@@ -243,8 +340,10 @@ function labels() {
     if (g.kind === KIND_SEA && s < 3) return;
     const p = view.project(g.cx, 0, g.cz);
     if (offScreen(p)) return;
-    ctx.font = `bold ${Math.round(Math.max(9, Math.min(24, s * 1.6)))}px Georgia`;
-    ctx.fillText(g.kind === KIND_SEA ? g.name : g.name.toUpperCase(), p[0], p[1]);
+    ctx.font = `bold ${Math.round(Math.max(9, Math.min(24, s * (big ? 0.42 : 1.6))))}px Georgia`;
+    const text = g.kind === KIND_SEA ? g.name : g.name.toUpperCase();
+    const y = big ? room(text, p[0], p[1], Math.max(9, Math.min(24, s * 0.42))) : p[1];
+    if (y !== null) ctx.fillText(text, p[0], y);
   });
 }
 
@@ -281,6 +380,8 @@ function pawns() {
     const h = S.st.heroes[i];
     const R = Math.max(6, Math.min(18, view.scaleAt(x, z) * 0.42));
     let bx = base[0], by = base[1];
+    // beside the town hall, not before it
+    if (S.st.realms.some((r, f) => r.capital === h.county && hasHouse(f))) bx += houseWidth(h.realm, view.scaleAt(x, z)) * 0.5 + R * 0.5;
     if (drag && drag.pawn === i + 1 && drag.moved) { bx = drag.mx; by = drag.my + R * 1.9; }
     const cx = bx, cy = by - R * 1.9;
     const col = S.scen.realms[h.realm].color;
@@ -319,7 +420,7 @@ const realmName = (f) => (f >= 0 ? S.scen.realms[f].name : "niczyja");
 const shield = (f) => (f >= 0 ? `<span class="shield" style="background:rgb(${S.scen.realms[f].color})"></span>` : "");
 const countyPlace = (c) => {
   const cty = S.map.counties[c], g = S.map.regions[cty.region];
-  return cty.vcount ? `${cty.name}, ${g.name}` : g.name;
+  return cty.vcount && cty.name !== g.name ? `${cty.name}, ${g.name}` : g.name;
 };
 const armyText = (army) => army.filter((s) => s[1] > 0).map((s) => {
   const cr = S.creatures && S.creatures[s[0]];
@@ -340,7 +441,7 @@ function showPanel() {
     const h = S.hero && st.heroes[S.hero - 1];
     if (h && !h.dead) {
       s += `<h3>${shield(h.realm)}Bohater: ${esc(realmName(h.realm))}</h3>
-        W ${esc(countyPlace(h.county))}<br>
+        Powiat: ${esc(countyPlace(h.county))}<br>
         <span class="dim">Armia: ${esc(armyText(h.army))}</span><br>`;
       if (h.realm === st.player) s += `Ruchy: <b>${h.moves}</b> z 3 <span class="dim">— przeciągnij tarczę na sąsiedni powiat</span>`;
     }

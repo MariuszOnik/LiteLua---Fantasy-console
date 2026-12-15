@@ -88,7 +88,7 @@ MAP_STYLE = {
     "stain": 1.0,         # parchment, leather: how strong the stains and wrinkles are
     "rim": 0.0,           # the map's own edge burnt dark: 0 none .. 1 strong
     "gamma": 1.0,         # over 1 lighter half-tones (the whole picture, lines too)
-    "lines": {"sea": SEA_LINE, "county": COUNTY_LINE, "land": LAND_LINE, "coast": COAST_LINE},
+    "lines": {"river": (98, 128, 136), "sea": SEA_LINE, "county": COUNTY_LINE, "land": LAND_LINE, "coast": COAST_LINE},
     # a kind of line drawn with a pattern (like the realms' borders on old maps): per
     # slice of the period '-' ink, ' ' a gap, '.' a dot; none = a solid line
     "patterns": {},
@@ -476,7 +476,7 @@ def build(m):
     prov = m["province"].copy()
     land = m["land"]
     rng = np.random.default_rng(m["seed"] + 77)
-    cgrid, cprov = counties(m, rng)
+    cgrid, cprov = m["split"] if "split" in m else counties(m, rng)   # (make_europe.py has its own)
     chains = Chains(cgrid, lambda c: OUTSIDE if c == OUTSIDE else cprov[c], land)
     junc = junctions(cgrid)
     cplan = plan_rings(cgrid, junc, chains.get)
@@ -513,7 +513,7 @@ def build(m):
         # a county of its own (one of several in a province) can be selected: its shape
         # to light it up, like a region's
         _, verts, idx, top = shape_mesh(crings[c], off, OUTLINE * 0.6) if own else (None, [], [], 0)
-        county_list.append(dict(region=index[p], name=m2.name(rng) if own else reg["name"],
+        county_list.append(dict(region=index[p], name=(m["county_names"][c] if "split" in m else m2.name(rng)) if own else reg["name"],
                                 cx=col + 0.5 - off[0], cz=r + 0.5 - off[1],
                                 pts=pts2 - off, tris=tris, verts=verts, idx=idx, top=top))
 
@@ -815,6 +815,7 @@ LINES = {
     "county": (0.06, 0.8, COUNTY_LINE, K_COUNTY),
     "land":   (0.11, 1.0, LAND_LINE, K_PROVINCE),
     "coast":  (0.15, 1.2, COAST_LINE, 0.0),
+    "river":  (0.09, 0.9, (98, 128, 136), 5.0),      # only maps that have them (make_europe.py)
 }
 
 
@@ -827,7 +828,8 @@ class Painter:
         self.m, self.counties, self.chains = m, county_list, chains
         self.style = style or map_style({})
         rows, cols = m["province"].shape
-        self.world = cols
+        self.world = m.get("world", cols)          # units across the map: cells, or fewer (make_europe.py)
+        rows, cols = self.world * rows / cols, self.world
         self.off = np.array([cols / 2, rows / 2])
         rng = np.random.default_rng(m["seed"] + 1000)
         self.big_noise = Noise(rng, cols, 3.5)
@@ -838,7 +840,7 @@ class Painter:
         self.waves = np.column_stack([rng.uniform(0, cols, n), rng.uniform(0, rows, n),
                                       rng.uniform(0.7, 1.2, n)])
         self.lines = [(chains.kind(sides), pts, key[1]) for key, (pts, sides) in chains.cache.items()]
-        self.lines = [ln for ln in self.lines if ln[0] != "edge"]
+        self.lines = [ln for ln in self.lines if ln[0] != "edge"] + [("river", p, False) for p in m.get("rivers", ())]
 
     def paint(self, x0, z0, span, size, land_counties, ss=2):
         """Window [x0, x0 + span] x [z0, z0 + span] (cells, from the grid's corner) at
@@ -928,7 +930,7 @@ class Painter:
         while True:
             kl = s * ss / span                  # drawing pixels per cell at this level
             img = np.asarray(base.resize((s * ss, s * ss), Image.LANCZOS), float)
-            for kind in ("sea", "county", "land", "coast"):
+            for kind in ("river", "sea", "county", "land", "coast"):
                 width, least, _, k_from = LINES[kind]
                 col = st["lines"][kind]
                 if s / span < k_from:
@@ -1036,7 +1038,7 @@ def write(path, m, regions, county_list, borders, tiles=1):
     nv = sum(len(r["verts"]) for r in shapes)
     ni = sum(len(r["idx"]) for r in shapes)
     head = struct.pack("<4sHHHHIIIfHH", b"HM3D", 6, len(regions), m["land"], len(m2.FACTIONS),
-                       nv, ni, TEX, float(cols), tiles, len(county_list))
+                       nv, ni, TEX, float(m.get("world", cols)), tiles, len(county_list))
     for fname, col in m2.FACTIONS:
         head += struct.pack("<BBBx16s", *col, fname.encode())
     nlist, v0, i0 = b"", 0, 0

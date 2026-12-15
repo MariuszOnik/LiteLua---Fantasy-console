@@ -4,6 +4,13 @@ Krótko, co zrobiliśmy danego dnia i co z tego wyszło. Szczegóły: `git log`,
 w `PLAN.md` („Gdzie skończyliśmy”), decyzje w `DECISIONS.md`, formaty w `FORMATS.md`.
 Nowy wpis na górze.
 
+## 2026-12-15 — Europa w roku 1700
+
+- Mapa strategiczna to teraz prawdziwa Europa w dawnej oprawie starego pergaminu: granice z otwartych danych, własny podział na
+  275 prowincji wokół ich stolic, powiaty od nazw miast, rzeki, ratusze nacji z Kozaków.
+- Naprawione: początkowe wojny i wrogość ze scenariusza nie docierały do zasad (`toLua` zapisywał numery jako napisy).
+- 15 tur samego komputera: Dania, Szwecja i Rosja biją się o Skandynawię; tura trwa ok. 0,1 s.
+
 ## 2026-12-15 — Pułki z Kozaków na heksach (próba)
 
 - Odczytane pliki *Cossacks: Back to War* (archiwum, sprajty, opisy animacji): 6 jednostek w 4 mundurach

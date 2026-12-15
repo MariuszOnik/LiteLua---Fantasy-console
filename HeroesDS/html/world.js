@@ -64,7 +64,7 @@ function toLua(v) {
   if (typeof v === "string") return JSON.stringify(v).replace(/\\u([0-9a-f]{4})/g, (m, h) => "\\u{" + h + "}");
   if (Array.isArray(v)) return "{" + v.map(toLua).join(",") + "}";
   return "{" + Object.entries(v).filter(([, x]) => x !== undefined)
-    .map(([k, x]) => (/^[A-Za-z_]\w*$/.test(k) ? k : "[" + JSON.stringify(k) + "]") + "=" + toLua(x)).join(",") + "}";
+    .map(([k, x]) => (/^[A-Za-z_]\w*$/.test(k) ? k : /^\d+$/.test(k) ? `[${k}]` : "[" + JSON.stringify(k) + "]") + "=" + toLua(x)).join(",") + "}";
 }
 
 // the map for W.new (world.lua's header) and a hero per realm in its capital: the county
