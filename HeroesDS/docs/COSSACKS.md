@@ -125,3 +125,4 @@ z pauzą. Żeby wpuścić tam Kozaków, trzeba:
 
 `data/units/nowy_<nazwa>_<drużyna>/` robi `VoxelAI/sprajty.py` (9 kierunków jak tu, obrazki 2x dokładniejsze, więc `scale` 1;
 cień z góry, alfa 110). W `kozacy.html` rodzaj z polem `unit` bierze taki folder zamiast `koz_*`.
+Ile modeli jednostek i budynków potrzeba, kredyty Meshy, plan: `docs/JEDNOSTKI.md`.
