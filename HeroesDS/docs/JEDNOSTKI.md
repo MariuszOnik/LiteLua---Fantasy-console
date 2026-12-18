@@ -60,12 +60,22 @@ Budynki z Kozaków (220 sztuk) mogą tymczasowo zostać na mapie, dopóki nie ma
 - Budynek: 30, z poprawkami **ok. 45**.
 - Całość: 30 postaci × 45–75 = 1350–2250 i 60 budynków × 45 = 2700, razem **ok. 4000–5000 kredytów**.
   Start (10 postaci + 12 budynków): **ok. 1000**, czyli mniej więcej obecne konto.
-- Oszczędzanie: bryłę postaci robić lokalnie Hunyuanem (za darmo, `zolnierz.py`) i porównać z Meshy. Ruchy brać z Mixamo,
-  a Meshy tylko tam, gdzie Mixamo nie ma (np. koń: zwierzę czworonożne).
+- Oszczędzanie: budynki lokalnie (patrz niżej); ruchy można brać z Mixamo za darmo, z Meshy tam, gdzie Mixamo nie ma (koń).
+
+## Decyzje Mańka (18.12)
+- **Jednostki z Meshy**, bo gra ma być w prawdziwym 3D; sprajty z tych samych modeli najwyżej potem. Czyli modele lekkie,
+  z porządną siatką do animacji (smart topology z budżetem ścianek) i szkieletem; liczy się wygląd z bliska, nie tylko
+  przy 50 px. Hunyuan zostaje do porównań i rzeczy prostych.
+- **Budynki: spróbować lokalnie.** Stoją, nie mają szkieletu ani ruchów. Droga jak u pikiniera: 3–4 rzuty z ChatGPT
+  (przód, lewy, tył, prawy) → Hunyuan3D `mv` → kolory z obrazków (`koloruj_bryle.py`). Ryzyka: Hunyuan zaokrągla proste
+  krawędzie i rogi dachów; dachu z góry nie ma na żadnym rzucie, więc może trzeba piątego obrazka „z góry” do kolorów;
+  do gry 3D siatka musi być lekka. Najpierw próba na jednym budynku (np. polski ratusz) obok tego samego z Meshy.
+  Jeśli wyjdzie, budynki są za darmo, a kredyty idą na postacie.
 
 ## Jak dalej (propozycja na nowe okno)
 1. Ustalić z Mańkiem listę startową i kolejność (proponuję: muszkieter zachodni jako wzór dla reszty).
-2. Pierwszy model zrobić **na dwa sposoby**: Meshy i nasz Hunyuan. Porównać w wielkości z gry, a on wybierze.
+2. Pierwszą postać zrobić w Meshy (lekka siatka, szkielet, ruchy) i obejrzeć w 3D z bliska i z kamery gry;
+   równolegle próba budynku lokalnie.
 3. Zanim cokolwiek kosztuje kredyty: zapytać, którym modelem Meshy (wtyczka każe pytać i podać cenę).
 4. Wynik do `VoxelAI\zolnierze\<nazwa>\`, dalej `sprajty.py` jak u pikiniera. Do muszkietera trzeba dopisać muszkiet
    i strzał w `render_ruch.py`; do jeźdźców: osadzenie jeźdźca na koniu.
