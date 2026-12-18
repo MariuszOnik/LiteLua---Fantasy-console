@@ -93,5 +93,12 @@ Stały dopisek do każdego promptu ChatGPT (budynki i jednostki):
 ```
 Style: hand-painted tabletop miniature, like a museum diorama or model railway piece — slightly chunky simplified shapes, clean matte painted colours, soft warm light, no realism grit, no tiny noisy details.
 ```
-Otwarte: budynki na własnych podstawkach (jak pionki) czy wtopione w teren; jak pogodzić makietę z obecną oprawą
-pergaminu (pomysł: pergamin jako powierzchnia stołu sztabowego, na nim figury i budynki).
+**Wzór (decyzja 18.12): mapa jak w Imperial Glory**, czyli malowana mapa sztabowa na stole, a na niej figury.
+Inspiracja wyglądem, bez kopiowania grafiki IG. Z tego wynika:
+- Zostaje nasz pergamin z kolorami państw. Rzeźba terenu jest głównie **namalowana** (cieniowanie z danych wysokości
+  w teksturze), najwyżej lekko wypukła. Granice to linie przerywane, morze jest ciemniejsze i gładkie.
+- **Armia = figurka na okrągłej podstawce z flagą państwa.** Podstawkę i flagę robi program (walec i płachta
+  w kolorze państwa), więc model żołnierza jest ten sam co do bitwy.
+- **Budynki = małe modele stojące wprost na mapie**, bez własnej podstawki (do ustalenia: malowane jak ratusz
+  czy jednolite, kremowe jak gipsowe modele w IG).
+- Za brzegiem mapy stół i rekwizyty (zwoje, kałamarz, szabla) na ekranie startowym, nie w czasie gry.
