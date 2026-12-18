@@ -80,3 +80,18 @@ Budynki z Kozaków (220 sztuk) mogą tymczasowo zostać na mapie, dopóki nie ma
 4. Wynik do `VoxelAI\zolnierze\<nazwa>\`, dalej `sprajty.py` jak u pikiniera. Do muszkietera trzeba dopisać muszkiet
    i strzał w `render_ruch.py`; do jeźdźców: osadzenie jeźdźca na koniu.
 5. Barwy państw: rozszerzyć przebarwianie w `zolnierz.py` z 4 kolorów drużyn na kolory mundurów państw z `europa1700.txt`.
+
+## Styl: mapa świata jak makieta (decyzja Mańka 18.12)
+Mapa ma przypominać makietę na stole, a nie zdjęcie. Wrażenie makiety robią trzy rzeczy:
+1. **Modele:** przysadziste, uproszczone, „malowane” kolory; budynki jak model z gabloty (wzór: ratusz,
+   `VoxelAI/wzorce/Miniaturowy renesansowy ratusz z wieżą zegarową.png`), jednostki jak figurki, drzewa jak z makiety
+   kolejowej (kuliste korony na patyczkach).
+2. **Teren:** trawa jak posypka, góry jak malowany gips, morze jak gładka żywica, krawędź mapy jak brzeg makiety.
+3. **Kamera i światło:** tilt-shift (rozmycie bliskiego i dalekiego planu), miękkie ciepłe światło jak lampa nad stołem.
+
+Stały dopisek do każdego promptu ChatGPT (budynki i jednostki):
+```
+Style: hand-painted tabletop miniature, like a museum diorama or model railway piece — slightly chunky simplified shapes, clean matte painted colours, soft warm light, no realism grit, no tiny noisy details.
+```
+Otwarte: budynki na własnych podstawkach (jak pionki) czy wtopione w teren; jak pogodzić makietę z obecną oprawą
+pergaminu (pomysł: pergamin jako powierzchnia stołu sztabowego, na nim figury i budynki).
